@@ -1,0 +1,98 @@
+# Read-only verification of the exact two previously built ISO artifacts.
+name: Verify original local NixOS RC1 bytes against public CI artifacts
+on:
+  push:
+    branches: [ci/verify-rc1-reproducible-52632642251]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - desktop: kde
+            artifact_id: 18192831993
+            artifact_digest: sha256:f8738f58559bd2bc285081a44bf36e08c9559d41ee78ba31e52061b020a9963a
+            bytes: 5264179200
+            sha256: bf1972940b33a18b37a7fc535e0c66e00e96102ef2048646179c6527e7279f07
+          - desktop: xfce
+            artifact_id: 18191568444
+            artifact_digest: sha256:edb582e450f5c813f3abf551787e2218f297736cf14486111c62f5e6c48c370a
+            bytes: 4421910528
+            sha256: 86fd5d16c5aff5eecadc5ac03fa62cfaaa7a9f6743d0478715e572ce523001b1
+    env:
+      SOURCE_REPO: julioayusoalende-hue/AyusOS-NixOS
+      SOURCE_SHA: 50272c62e7a6dc7d32bf3086b753b0b5d8757c18
+      SOURCE_TREE: f76b7a2a0f8dda7d48ffa4b57e56e3c77b022b43
+      BUILD_RUN: 52632642251
+      DESKTOP: ${{ matrix.desktop }}
+      ARTIFACT_ID: ${{ matrix.artifact_id }}
+      ARTIFACT_DIGEST: ${{ matrix.artifact_digest }}
+      EXPECTED_BYTES: ${{ matrix.bytes }}
+      EXPECTED_SHA: ${{ matrix.sha256 }}
+    steps:
+      - name: Validate exact workflow and artifact identity before download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          api=https://api.github.com/repos/$SOURCE_REPO/actions/runs/$BUILD_RUN
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$api" >run.json
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$api/artifacts?per_page=100" >artifacts.json
+          python3 - <<'PY'
+          import json, os
+          e=os.environ
+          r=json.load(open("run.json"))
+          assert r["id"]==int(e["BUILD_RUN"]) and r["head_sha"]==e["SOURCE_SHA"]
+          assert r["status"]=="completed" and r["conclusion"]=="success" and r["event"]=="workflow_dispatch"
+          data=json.load(open("artifacts.json"))
+          assert data["total_count"]==2
+          assert {a["name"] for a in data["artifacts"]}=={"ayusos-RC1-TESTING-kde","ayusos-RC1-TESTING-xfce"}
+          a,=[a for a in data["artifacts"] if a["id"]==int(e["ARTIFACT_ID"])]
+          assert a["name"]=="ayusos-RC1-TESTING-"+e["DESKTOP"]
+          assert not a["expired"] and a["digest"]==e["ARTIFACT_DIGEST"] and a["workflow_run"]["id"]==int(e["BUILD_RUN"])
+          assert a["workflow_run"]["head_sha"]==e["SOURCE_SHA"]
+          print("EXACT_RUN_AND_ARTIFACT_PASS",a["id"],a["digest"])
+          PY
+      - uses: actions/checkout@v6
+        with:
+          repository: julioayusoalende-hue/AyusOS-NixOS
+          ref: 50272c62e7a6dc7d32bf3086b753b0b5d8757c18
+          path: source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: julioayusoalende-hue/AyusOS-NixOS
+          github-token: ${{ github.token }}
+          run-id: 52632642251
+          artifact-ids: ${{ matrix.artifact_id }}
+          merge-multiple: true
+          path: payload
+      - name: Fail closed unless byte-identical with tested local ISO
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          test -z "$(find payload -type l)"
+          iso="AyusOS-RC1-TESTING-$DESKTOP.iso"
+          expected=$(mktemp)
+          printf '%s\n' "$iso" COMMIT SHA256SUMS flake.lock managed-packages.json | sort >"$expected"
+          diff -u "$expected" <(find payload -type f -printf '%P\n' | sort)
+          printf '%s\n' "$SOURCE_SHA" | cmp - payload/COMMIT
+          cmp source/flake.lock payload/flake.lock
+          cmp source/config/managed-packages.json payload/managed-packages.json
+          actual_bytes=$(stat -c '%s' "payload/$iso")
+          actual_sha=$(sha256sum "payload/$iso" | cut -d' ' -f1)
+          printf 'TESTED_LOCAL %s %s %s\n' "$DESKTOP" "$EXPECTED_BYTES" "$EXPECTED_SHA"
+          printf 'CI_ARTIFACT %s %s %s\n' "$DESKTOP" "$actual_bytes" "$actual_sha"
+          test "$actual_bytes" = "$EXPECTED_BYTES"
+          test "$actual_sha" = "$EXPECTED_SHA"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$iso" | cmp - payload/SHA256SUMS
+          (cd payload && sha256sum --strict -c SHA256SUMS)
+          echo "LOCAL_TESTED_ISO_REPRODUCIBILITY_PASS $DESKTOP"
+# No publishing, upload, release, signing, or SF key references in this verifier.
