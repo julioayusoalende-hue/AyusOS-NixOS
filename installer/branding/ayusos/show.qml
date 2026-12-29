@@ -10,7 +10,7 @@ Rectangle {
         [qsTr("Un escritorio ligero con Xfce"), "xfce.png",
          qsTr("En Thunar, pulsa Ctrl + T para abrir otra carpeta en una pestaña. Cambia de pestaña sin llenar el escritorio de ventanas.")],
         [qsTr("De la primera página al PDF"), "libreoffice-writer",
-         qsTr("Escribe en LibreOffice Writer y exporta el documento como PDF. Ábrelo en Okular para revisarlo y añadir anotaciones.")],
+         qsTr("Escribe en LibreOffice Writer y exporta el documento como PDF. Para revisarlo, ábrelo con Okular en KDE Plasma o con Atril en Xfce.")],
         [qsTr("Prepara una foto para enviarla"), "gimp",
          qsTr("En GIMP, recorta la imagen y exporta una copia en JPEG. Abre Thunderbird y arrástrala al mensaje para adjuntarla.")],
         [qsTr("Conoce tu equipo"), "terminal",
@@ -98,7 +98,7 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 40
                 Repeater {
-                    model: reel.page === 2 ? [["libreoffice-writer", "Writer"], ["okular", "Okular"]]
+                    model: reel.page === 2 ? [["libreoffice-writer", "Writer"], ["okular", "Okular"], ["atril", "Atril"]]
                                            : [["gimp", "GIMP"], ["thunderbird", "Thunderbird"]]
                     delegate: Column {
                         spacing: 16

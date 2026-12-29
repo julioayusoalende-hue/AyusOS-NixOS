@@ -1,4 +1,8 @@
 set -euo pipefail
+# Recovery uses small GTK dialogues and must remain visible even if graphics
+# acceleration is unavailable or broken (e.g. software-only VirtIO).
+# Scope the renderer to this assistant and honour an explicit override.
+export GSK_RENDERER="${GSK_RENDERER:-cairo}"
 if [ ! -f /etc/ayusos/live ]; then
   zenity --info --title="Restablecimiento de fábrica" --text="Para restablecer AyusOS, inicia el equipo desde el USB de instalación y abre Restablecimiento de fábrica. Así se restaura el sistema fuera de la sesión de trabajo."
   exit 0
@@ -37,7 +41,7 @@ Se restauran el sistema, las aplicaciones, los ajustes y las cuentas y contrase�
 
 $retained
 
-Las cuentas creadas después de instalar desaparecen. No es un borrado seguro del disco y no elimina copias externas." --width=680 || exit 0
+Las cuentas añadidas después de instalar perderán el acceso. Si conservas los perfiles, sus archivos mantendrán el propietario numérico original. Un administrador deberá restablecer el acceso. No es un borrado seguro del disco y no elimina copias externas." --width=680 || exit 0
 if [ ! -f /etc/ayusos/experimental-factory-reset ] && ! grep -qw ayusos.recovery=1 /proc/cmdline; then
   zenity --warning --text="Función experimental: inicia el USB con ayusos.recovery=1 para habilitarla. No se ha modificado el disco."
   exit 0

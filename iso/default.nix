@@ -22,6 +22,10 @@ in {
         patches = (old.patches or []) ++ [ ./partition-plan.patch ./calamares-es.patch ];
       });
     }) ];
+  # Keep Calamares' D-Bus service and polkit actions without the KDE GUI on Xfce.
+  programs.partition-manager.enable = lib.mkIf (desktop == "xfce") (lib.mkForce false);
+  services.dbus.packages = lib.optional (desktop == "xfce") pkgs.kdePackages.kpmcore;
+  environment.systemPackages = lib.optional (desktop == "xfce") pkgs.kdePackages.kpmcore;
   isoImage.squashfsCompression = "zstd -Xcompression-level 6";
   isoImage.edition = "ayusos-${desktop}";
   image.fileName = "ayusos-${desktop}-0.1-x86_64.iso";
@@ -43,7 +47,6 @@ in {
   # The passwordless Xfce live account cannot unlock xfce4-screensaver.
   services.xserver.desktopManager.xfce.enableScreensaver = lib.mkIf (desktop == "xfce") false;
   services.displayManager.autoLogin = { enable = true; user = "nixos"; };
-  services.displayManager.sddm.wayland.enable = lib.mkForce (desktop == "kde");
   users.users.nixos.description = "AyusOS Live";
   services.xserver.xkb.layout = "es";
   time.timeZone = "Europe/Madrid";

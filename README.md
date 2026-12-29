@@ -3,7 +3,7 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**Estado de desarrollo.** Se ha probado la instalación de ambas ediciones en
+**Objetivo RC1 TESTING.** Las imágenes visuales pre-RC1 anteriores siguen siendo de prueba. Se ha probado la instalación de ambas ediciones en
 máquinas virtuales UEFI. Quedan pendientes las pruebas de hardware real,
 especialmente de gráficos NVIDIA y Bluetooth.
 
@@ -16,13 +16,35 @@ adaptación de Calamares, pruebas y un workflow de compilación.
 
 ## Escritorio y aplicaciones
 
-Ambos perfiles incluyen LibreOffice, GIMP, Okular, Haruna, Thunderbird y
-**Google Chrome como navegador predeterminado**. FFmpeg y los plugins de
+| Tarea | KDE Plasma | Xfce |
+| --- | --- | --- |
+| Iniciar sesión | SDDM | LightDM con interfaz GTK |
+| Leer PDF | Okular | Atril |
+| Reproducir audio y vídeo | Haruna | Parole |
+| Ver imágenes | Gwenview | Ristretto |
+| Editar texto | Kate | Mousepad |
+| Gestionar archivos | Dolphin | Thunar |
+| Comprimir y extraer | Ark | Xarchiver con el complemento de Thunar |
+| Usar la terminal | Konsole | Terminal de Xfce |
+
+Ambos perfiles incluyen Discos de GNOME (`gnome-disks`), LibreOffice, GIMP, Thunderbird y
+**Chromium como navegador predeterminado**, sin Google Chrome ni Widevine
+preinstalados. Puedes instalar otros navegadores tras la instalación. FFmpeg y los plugins de
 GStreamer amplían el soporte multimedia. No se garantiza cualquier archivo,
 servicio con DRM o dispositivo sin probarlo.
 
-Flatpak y Flathub están configurados, con Discover en KDE y GNOME Software en
-Xfce. Se actualizan las instalaciones del sistema y del usuario, y se limpian
+**Bazaar** es la tienda Flatpak de KDE y Xfce. En español aparece como **Bazar**. KDE excluye Discover y Xfce prescinde de GNOME Software. Tras instalar
+AyusOS, el sistema inicia la descarga desde Flathub en segundo plano para todos
+los usuarios. El lanzador aparece cuando termina la instalación. Hace falta
+conexión a Internet y espacio para las bibliotecas y extensiones compartidas.
+La sesión live no descarga Bazaar.
+
+Si la descarga falla, el servicio vuelve a intentarlo cada cinco minutos.
+Se puede consultar con `journalctl -u ayusos-bazaar.service`. Tras la primera
+instalación correcta se respeta la desinstalación manual. Para recuperarlo,
+ejecuta `flatpak install --system flathub io.github.kolunmi.Bazaar`.
+
+AyusOS actualiza los Flatpak del sistema y del usuario, y limpia los
 runtimes sin uso automáticamente. No se borran aplicaciones ni datos personales
 como parte de esa limpieza.
 
@@ -42,7 +64,7 @@ la instalación, los indicadores inferiores permiten cambiar de consejo.
 - KDE conserva el esquema AyusOSRolling, tema global y panel, con rutas y
   lanzadores adaptados a NixOS y a las aplicaciones presentes.
 - Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal.
-- SDDM utiliza Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
+- SDDM y LightDM usan Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
   GTK 4/libadwaita y el acabado completo necesitan pruebas gráficas.
 
 Los recursos de Rolling y su procedencia están en `assets/rolling/provenance.json`.
@@ -57,8 +79,10 @@ Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados pa
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-El sistema instalado prepara actualizaciones para el siguiente arranque sin
-interrumpir la sesión. Incluye limpieza de generaciones, scrub, instantáneas y
+El canal RC1 TESTING consulta entregas HTTPS firmadas cuando se configura su
+URL y clave pública. Por defecto solo comprueba. Preparar una generación exige
+aprobación firmada y habilitar la instalación automática. Flatpak mantiene sus
+propios temporizadores. Incluye limpieza de generaciones, scrub, instantáneas y
 soporte de backups cifrados con Restic. **Los backups externos necesitan un
 destino y credenciales reales; no están activos sin configurarlos.** No hay aún
 un canal propio de actualizaciones escalonadas ni rollback automático por fallo
@@ -135,8 +159,26 @@ como artefactos; no publica versiones automáticamente.
 El flake exporta `nixosModules.kde`, `nixosModules.xfce` y
 `nixosModules.maintenance`. Importar un solo escritorio. La configuración de
 hardware, discos, usuarios y `system.stateVersion` corresponde a cada equipo.
-Los módulos activan SDDM; resolver cualquier gestor de acceso anterior antes
-de construir una configuración existente.
+Cada módulo activa su gestor de acceso. En una instalación existente, desactiva
+el gestor anterior antes de reconstruir el sistema.
 
 `homeManagerModules.niri` es un borrador independiente: no importarlo en KDE o
 Xfce. Las nuevas ISO son x86_64; no hay soporte ARM validado.
+
+## Licencia y material de terceros
+
+El código original de AyusOS NixOS, desarrollado por Julio Ayuso y colaboradores,
+se publica bajo la [Licencia Pública General de GNU, versión 3 (GPL-3.0-only)](LICENSE).
+
+Las dependencias, el firmware redistribuible, las traducciones y demás material de
+terceros conservan sus licencias originales. La licencia del código propio no
+modifica esas condiciones. Los recursos heredados de AyusOS Rolling conservan
+su [licencia](assets/rolling/LICENSE) y [procedencia documentada](assets/rolling/provenance.json).
+Los fondos y el logotipo de Quietud de Jade tienen su
+[procedencia documentada](assets/quietud-de-jade/provenance.json); la licencia del
+código no presume ni amplía la licencia de esos elementos gráficos.
+
+La ISO utiliza software de Nixpkgs de la revisión fijada en `flake.lock`;
+consulte los metadatos de licencia y fuentes correspondientes de cada paquete. Consulta también los [avisos de terceros](THIRD_PARTY_NOTICES.md).
+Google Chrome no se incluye en la ISO; los propietarios de una instalación
+pueden elegir descargar otros navegadores o controladores desde sus proveedores.

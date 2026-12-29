@@ -13,9 +13,10 @@ pkgs.runCommand "ayusos-rolling-branding" { nativeBuildInputs = [ pkgs.python3 ]
     --replace-fail 'TerminalService=com.mitchellh.ghostty.desktop' 'TerminalService=org.kde.konsole.desktop'
   cat > $out/share/ayusos/plasma-panel.ini <<'INI'
 [Panel]
-Launchers=applications:org.kde.dolphin.desktop,applications:org.kde.konsole.desktop,applications:google-chrome.desktop,applications:systemsettings.desktop
+Launchers=applications:org.kde.dolphin.desktop,applications:org.kde.konsole.desktop,applications:chromium-browser.desktop,applications:systemsettings.desktop
 ClockDateDisplayFormat=BelowTime
 INI
+  grep -Fq applications:chromium-browser.desktop $out/share/ayusos/plasma-panel.ini
   layout=$out/share/plasma/look-and-feel/org.ayusos.rolling.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
   substituteInPlace "$layout" \
     --replace-fail '/usr/local/share/wallpapers/Next' "$out/share/wallpapers/org.ayusos.wallpaper.quietud-de-jade/" \
@@ -42,6 +43,11 @@ INI
     mkdir -p "$places"
     for icon in "$papirus/''${size}x''${size}/places/"*.svg; do
       [ -L "$icon" ] || continue
+      # KDE tries dash-shortened status icon names in the active theme
+      # before inherited themes. Keep network folders out of that fallback.
+      case "$(basename "$icon")" in
+        network.svg|network-*.svg) continue ;;
+      esac
       # Papirus aliases can span several links, e.g. publicshare -> image-people.
       original=$(readlink -f "$icon")
       original=''${original##*/}
@@ -51,8 +57,12 @@ INI
           [ ! -f "$teal" ] || ln -sf "$teal" "$places/$(basename "$icon")" ;;
       esac
     done
+    for alias in "$places"/network.svg "$places"/network-*.svg; do
+      test ! -e "$alias" && test ! -L "$alias"
+    done
     # Papirus uses monochrome icons at 16px.
     if [ "$size" != 16 ]; then
+      test "$places/folder-network.svg" -ef "$papirus/''${size}x''${size}/places/folder-teal-network.svg"
       for alias in folder-public folder-publicshare folder-image-people; do
         test "$places/$alias.svg" -ef "$papirus/''${size}x''${size}/places/folder-teal-image-people.svg"
       done

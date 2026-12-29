@@ -1,0 +1,10 @@
+{
+  "inkscape": ["Inkscape", "Dibujo vectorial", "org.inkscape.Inkscape"],
+  "krita": ["Krita", "Pintura digital", "org.kde.krita"],
+  "blender": ["Blender", "Modelado y animación 3D", "org.blender.Blender"],
+  "audacity": ["Audacity", "Edición de audio", "org.audacityteam.Audacity"],
+  "vlc": ["VLC", "Reproductor multimedia", "org.videolan.VLC"],
+  "kdenlive": ["Kdenlive", "Edición de vídeo", "org.kde.kdenlive"],
+  "keepassxc": ["KeePassXC", "Gestor de contraseñas", "org.keepassxc.KeePassXC"],
+  "obs-studio": ["OBS Studio", "Grabación y emisión de vídeo", "com.obsproject.Studio"]
+}

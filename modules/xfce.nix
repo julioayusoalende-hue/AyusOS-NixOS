@@ -16,10 +16,35 @@ in {
   services.xserver = {
     enable = true;
     desktopManager.xfce.enable = true;
+    displayManager.lightdm = {
+      enable = true;
+      background = ../assets/quietud-de-jade/oscuro.png;
+      greeters.gtk = {
+        enable = true;
+        theme = { name = "AyusOS-Rolling"; package = theme; };
+        iconTheme = { name = "AyusOS"; package = branding; };
+        clock-format = "%A, %d de %B  ·  %H:%M";
+        indicators = [ "~spacer" "~clock" "~spacer" "~session" "~language" "~a11y" "~power" ];
+        extraConfig = ''
+          default-user-image = ${../assets/quietud-de-jade/ayusos-logo.png}
+          user-background = false
+          font-name = Noto Sans 11
+        '';
+      };
+    };
   };
-  services.displayManager.sddm.enable = true;
   services.displayManager.defaultSession = lib.mkDefault "xfce";
-  environment.systemPackages = with pkgs; [ mousepad theme greybird gnome-software ];
+  # Xfce already includes Mousepad, Parole, Ristretto and Thunar.
+  environment.systemPackages = with pkgs; [ atril xarchiver greybird ];
+  programs.thunar.plugins = [
+    # Thunar looks for the adapter under the plugin's own libexec directory.
+    (pkgs.thunar-archive-plugin.overrideAttrs (old: {
+      postInstall = (old.postInstall or "") + ''
+        ln -s ${pkgs.xarchiver}/libexec/thunar-archive-plugin/xarchiver.tap \
+          "$out/libexec/thunar-archive-plugin/xarchiver.tap"
+      '';
+    }))
+  ];
   environment.pathsToLink = [ "/share/themes" ];
   environment.etc."xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml".text = ''
     <?xml version="1.0" encoding="UTF-8"?>

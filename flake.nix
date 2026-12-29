@@ -44,6 +44,7 @@
     };
     homeManagerModules.niri = import ./modules/home.nix;
     packages.x86_64-linux = {
+      store = import ./packages/store { inherit pkgs; };
       branding = import ./packages/branding.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
       iso-kde = self.nixosConfigurations.ayusos-kde.config.system.build.isoImage;
       iso-xfce = self.nixosConfigurations.ayusos-xfce.config.system.build.isoImage;
@@ -52,16 +53,24 @@
       factory-tools = (import ./packages/factory-tools.nix { inherit pkgs; }).gui;
       calamares = self.nixosConfigurations.ayusos-kde.pkgs.calamares-nixos-extensions;
       installer = let python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]); in
-        pkgs.runCommand "ayusos-installer-tests" { nativeBuildInputs = [ python ]; } ''
+        pkgs.runCommand "ayusos-installer-tests" { nativeBuildInputs = [ python pkgs.openssl ]; } ''
           cp -r ${self} source
           chmod -R u+w source
           export AYUSOS_UPSTREAM_BACKEND=${pkgs.calamares-nixos-extensions.src}/modules/nixos/main.py
           export AYUSOS_PCI_IDS=${pkgs.hwdata}/share/hwdata/pci.ids
           python source/tests/test_installer.py
+          python source/tests/test_bazaar.py
           python source/tests/check_resources.py
           python source/tests/test_factory_reset.py
+          python source/tests/test_update.py
           touch $out
         '';
+      update-tool = let
+        command = (installed "xfce").config.systemd.services.ayusos-update.serviceConfig.ExecStart;
+      in pkgs.runCommand "ayusos-update-tool" {} ''
+        test -x ${command}
+        touch "$out"
+      '';
       installed-configs = let
         bluetoothMatches = desktop: cfg: let
           names = map nixpkgs.lib.getName cfg.environment.systemPackages;
@@ -69,14 +78,42 @@
           && cfg.services.blueman.enable == (desktop == "xfce")
           && builtins.elem "blueman" names == (desktop == "xfce")
           && builtins.elem "bluedevil" names == (desktop == "kde");
+        appsMatch = desktop: cfg: let
+          names = map nixpkgs.lib.getName cfg.environment.systemPackages;
+          has = name: builtins.elem name names;
+          kde = desktop == "kde";
+          plasmaApps = [ "okular" "haruna" "gwenview" "kate" "ark" "konsole" "dolphin" ];
+          xfceApps = [ "atril" "parole" "ristretto" "mousepad" "xarchiver" "xfce4-terminal" ];
+          mime = cfg.xdg.mime.defaultApplications;
+        in cfg.services.displayManager.sddm.enable == kde
+          && cfg.services.xserver.displayManager.lightdm.enable == (!kde)
+          && cfg.services.flatpak.enable
+          && cfg.programs.gnome-disks.enable && cfg.services.udisks2.enable
+          && has "gnome-disk-utility"
+          && has "chromium" && !has "google-chrome"
+          && mime."text/html" == "chromium-browser.desktop"
+          && mime."x-scheme-handler/http" == "chromium-browser.desktop"
+          && mime."x-scheme-handler/https" == "chromium-browser.desktop"
+          && !builtins.any has [ "discover" "gnome-software" "ayusos-store" "bazaar" ]
+          && builtins.all has (if kde then plasmaApps else xfceApps)
+          && !builtins.any has (if kde then xfceApps else plasmaApps ++ [ "partitionmanager" ])
+          && mime."application/pdf" == (if kde then "org.kde.okular.desktop" else "atril.desktop")
+          && mime."video/mp4" == (if kde then "org.kde.haruna.desktop" else "org.xfce.Parole.desktop")
+          && mime."audio/mpeg" == mime."video/mp4"
+          && mime."application/zip" == (if kde then "org.kde.ark.desktop" else "xarchiver.desktop");
         checkDesktop = desktop: let
           cfg = (installed desktop).config;
           names = map nixpkgs.lib.getName cfg.environment.systemPackages;
         in
+          assert cfg.systemd.timers.ayusos-bazaar.enable;
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-bazaar);
+          assert !self.nixosConfigurations."ayusos-${desktop}".config.nixpkgs.config.allowUnfree;
+          assert self.nixosConfigurations."ayusos-${desktop}".config.ayusos.graphics == "auto";
           assert cfg.i18n.defaultLocale == "es_ES.UTF-8";
           assert self.nixosConfigurations."ayusos-${desktop}".config.i18n.defaultLocale == "es_ES.UTF-8";
           assert builtins.elem "/share/locale" cfg.environment.pathsToLink;
-          assert desktop != "xfce" || builtins.elem "ayusos-sddm-translations" names;
+          assert appsMatch desktop cfg;
+          assert appsMatch desktop self.nixosConfigurations."ayusos-${desktop}".config;
           assert bluetoothMatches desktop cfg;
           assert bluetoothMatches desktop self.nixosConfigurations."ayusos-${desktop}".config;
           assert cfg.system.nixos.extraOSReleaseArgs.LOGO == "ayusos";

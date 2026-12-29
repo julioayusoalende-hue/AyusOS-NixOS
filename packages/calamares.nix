@@ -26,7 +26,7 @@ in pkgs.calamares-nixos-extensions.overrideAttrs (old: {
     cp ${../assets/quietud-de-jade/ayusos-logo.png} branding/ayusos/logo.png
     cp ${../assets/quietud-de-jade/oscuro.png} branding/ayusos/quietud.png
     pushd branding/ayusos
-    for icon in libreoffice-writer gimp thunderbird okular; do
+    for icon in libreoffice-writer gimp thunderbird okular atril; do
       cp -L "${pkgs.papirus-icon-theme}/share/icons/Papirus/64x64/apps/$icon.svg" .
     done
     # Fit the welcome slot without cropping the logo at smaller resolutions.

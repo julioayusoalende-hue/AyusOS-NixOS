@@ -17,6 +17,9 @@ spec.loader.exec_module(factory)
 
 class FactoryResetTests(unittest.TestCase):
     def setUp(self):
+        self.devices = mock.patch.object(factory, 'validate_devices', return_value=('/dev/test2', '/dev/test1'))
+        self.check_devices = self.devices.start()
+        self.addCleanup(self.devices.stop)
         ids = mock.patch.object(factory, 'subvolume_id', side_effect=lambda path: path.stat().st_ino)
         ids.start()
         self.addCleanup(ids.stop)
@@ -123,6 +126,61 @@ class FactoryResetTests(unittest.TestCase):
             factory.restore_offline(self.top, mode)
         self.assertEqual(any(c[0] == 'nixos-enter' for c in commands), not cleanup)
         self.assertFalse((self.top / '@factory/transaction.json').exists())
+
+    def test_second_user_preserved_without_account(self):
+        self.prepare()
+        (self.top / '@/etc').mkdir()
+        (self.top / '@/etc/passwd').write_text('extra:x:1101:100:Extra:/home/extra:/bin/sh')
+        home = self.top / '@home/extra'
+        home.mkdir()
+        doc = home / 'personal'
+        doc.write_text('archivo de prueba')
+        original = doc.stat()
+        self.simulate('keep-documents')
+        self.assertFalse((self.top / '@/etc/passwd').exists())
+        self.assertEqual(doc.read_text(), 'archivo de prueba')
+        self.assertEqual((doc.stat().st_uid, doc.stat().st_ino), (original.st_uid, original.st_ino))
+
+    def test_foreign_esp_fails_before_any_change(self):
+        self.prepare()
+        secondary = self.top / 'other-disk'
+        secondary.write_bytes(b'EFI')
+        self.check_devices.side_effect = ValueError('ESP ajena')
+        with self.assertRaises(ValueError):
+            self.simulate('erase-all')
+        self.assertFalse((self.top / '@factory/transaction.json').exists())
+        self.assertEqual(secondary.read_bytes(), b'EFI')
+        self.assertEqual((self.top / '@home/documento.txt').read_text(), 'Documento personal')
+
+    def test_readonly_probe_never_replays_log(self):
+        import stat
+        with mock.patch.object(factory.os, 'stat', return_value=mock.Mock(st_mode=stat.S_IFBLK)), \
+                mock.patch.object(factory, 'output', side_effect=['example', '']), \
+                mock.patch.object(factory.tempfile, 'TemporaryDirectory') as tmp, \
+                mock.patch.object(factory, 'run') as command:
+            tmp.return_value.__enter__.return_value = '/run/example'
+            with factory.device_mount('/dev/example'):
+                pass
+            command.assert_any_call('mount', '-t', 'btrfs', '-o', 'subvolid=5,ro,rescue=nologreplay',
+                                    '/dev/example', '/run/example')
+
+    def test_partition_ancestry(self):
+        disk = dict(path='/dev/vda', type='disk')
+        esp = dict(path='/dev/vda1', type='part', pkname='/dev/vda', uuid='ABCD-1234',
+                   fstype='vfat', parttype=factory.ESP_GUID, mountpoints=[None])
+        root = dict(path='/dev/vda2', type='part', uuid='root', fstype='btrfs', pkname='/dev/vda')
+        def check(rows):
+            return factory.partition_pair(rows, 'root', 'ABCD-1234')
+        self.assertEqual(check([disk, esp, root]), ('/dev/vda2', '/dev/vda1'))
+        luks = dict(root, uuid='outer', fstype='crypto_LUKS', fsver='2')
+        mapper = dict(root, path='/dev/mapper/test', type='crypt', pkname='/dev/vda2')
+        self.assertEqual(check([disk, esp, luks, mapper]), ('/dev/mapper/test', '/dev/vda1'))
+        for invalid in [dict(esp, pkname='/dev/vdb'), dict(esp, mountpoints=['/boot']),
+                        dict(esp, fstype='ext4'), dict(esp, parttype='other')]:
+            with self.assertRaises(ValueError):
+                check([disk, invalid, luks, mapper])
+        with self.assertRaises(ValueError):
+            check([disk, esp, root, dict(esp, path='/dev/vdb1')])
 
     def test_resume_after_exchange_and_reject_wrong_mode(self):
         exchange = factory.exchange_subvolumes

@@ -1,11 +1,20 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.ayusos.maintenance;
+  channel = builtins.fromJSON (builtins.readFile ../config/testing-channel.json);
   isBtrfs = (config.fileSystems."/".fsType or "") == "btrfs";
+  bazaar = pkgs.writeShellApplication {
+    name = "ayusos-install-bazaar";
+    runtimeInputs = [ pkgs.flatpak ];
+    text = lib.optionalString config.services.desktopManager.plasma6.enable ''
+      export AYUSOS_BAZAAR_PLASMA=1
+    '' + builtins.readFile ../scripts/install-bazaar.sh;
+  };
   update = pkgs.writeShellApplication {
     name = "ayusos-update";
-    runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux ];
-    text = builtins.readFile ../scripts/update-system.sh;
+    runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl ];
+    text = builtins.replaceStrings [ "@updater@" ] [ (toString "${../scripts/update_system.py}") ]
+      (builtins.readFile ../scripts/update-system.sh);
   };
 in {
   options.ayusos.maintenance = {
@@ -29,6 +38,21 @@ in {
     };
   };
   config = lib.mkIf cfg.enable {
+    assertions = lib.optional (channel != null) {
+      assertion = lib.hasPrefix "https://" channel.url
+        && lib.hasPrefix "-----BEGIN PUBLIC KEY-----" channel.publicKey
+        && builtins.hashString "sha256" channel.publicKey == channel.keySha256
+        && builtins.isInt channel.minSequence && channel.minSequence > 0
+        && builtins.isBool (channel.autoApply or false);
+      message = "Revisa la URL, clave pública y secuencia del canal RC1 TESTING.";
+    };
+    environment.etc = lib.optionalAttrs (channel != null) {
+      "ayusos/update-public.pem".text = channel.publicKey;
+      "ayusos/testing-channel.json".text = builtins.toJSON {
+        inherit (channel) url keySha256 minSequence;
+        autoApply = channel.autoApply or false;
+      };
+    };
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     nix.settings.auto-optimise-store = true;
     nix.settings.min-free = 1024 * 1024 * 1024;
@@ -39,11 +63,46 @@ in {
       "d /var/lib/ayusos 0755 root root -"
       "d /var/lib/ayusos/secrets 0700 root root -"
     ];
+    # Only installed profiles import maintenance. Never block graphical login.
+    systemd.timers.ayusos-bazaar = {
+      wantedBy = [ "timers.target" ];
+      timerConfig.OnBootSec = "45s";
+    };
+    systemd.services.ayusos-bazaar = {
+      description = "Instalar Bazaar desde Flathub";
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" "ayusos-flathub.service" "ayusos-flatpak-system.service" ];
+      unitConfig.ConditionPathExists = "!/var/lib/ayusos/bazaar-installed";
+      serviceConfig = {
+        Type = "oneshot";
+        StateDirectory = "ayusos";
+        ExecStart = "${bazaar}/bin/ayusos-install-bazaar";
+        Restart = "on-failure";
+        RestartSec = "5min";
+        TimeoutStartSec = "1h";
+        Nice = 15;
+      };
+    };
+    systemd.services.ayusos-update-recover = {
+      description = "Reconciliar una actualización interrumpida de AyusOS";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "ayusos-update.service" "ayusos-cleanup.service" ];
+      unitConfig.ConditionPathExists = "/var/lib/ayusos/update.json";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${update}/bin/ayusos-update --recover";
+      };
+    };
     systemd.services.ayusos-update = {
-      description = "Preparar la siguiente generación de AyusOS";
+      onFailure = [ "ayusos-update-recover.service" ];
+      unitConfig.ConditionPathExists = [
+        "/etc/ayusos/update-public.pem"
+        "/etc/ayusos/testing-channel.json"
+      ];
+      description = "Comprobar el canal RC1 TESTING de AyusOS";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
-      unitConfig.ConditionACPower = true;
+      unitConfig.ConditionACPower = lib.mkIf (channel != null && (channel.autoApply or false)) true;
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${update}/bin/ayusos-update";
@@ -67,6 +126,7 @@ in {
       script = ''
         exec 9>/var/lib/ayusos/maintenance.lock
         flock -n 9 || exit 0
+        test ! -e /var/lib/ayusos/update.json || exit 1
         nix-env --profile /nix/var/nix/profiles/system --delete-generations +8
         nix-store --gc
       '';

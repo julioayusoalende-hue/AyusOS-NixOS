@@ -22,3 +22,9 @@
      <message>
        <location filename="../src/libcalamaresui/viewpages/ExecutionViewStep.cpp" line="77"/>
        <source>%p%</source>
+@@ -518,4 +522,4 @@
+       <source>Go &amp;Back</source>
+       <comment>@button</comment>
+-      <translation>%Regresar</translation>
++      <translation>&amp;Regresar</translation>
+     </message>

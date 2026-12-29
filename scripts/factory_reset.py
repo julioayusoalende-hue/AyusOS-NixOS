@@ -175,6 +175,61 @@ def subvolume_id(path):
     return int(output('btrfs', 'inspect-internal', 'rootid', path))
 
 
+ESP_GUID = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+
+
+def partition_pair(devices, root_uuid, esp_uuid):
+    """Only direct GPT partitions and one unlocked LUKS2 layer are supported."""
+    def unique(field, value):
+        rows = [r for r in devices if (r.get(field) or '').lower() == value.lower()]
+        if len(rows) != 1:
+            raise ValueError('Identidad de disco ausente o duplicada. Desconecta las copias del disco.')
+        return rows[0]
+
+    root = unique('uuid', root_uuid)
+    esp = unique('uuid', esp_uuid)
+    if (root['fstype'] != 'btrfs' or esp['type'] != 'part' or esp['fstype'] != 'vfat'
+            or (esp['parttype'] or '').lower() != ESP_GUID or any(esp['mountpoints'] or [])):
+        raise ValueError('La ESP debe ser una partición EFI GPT FAT desmontada.')
+    source = root
+    if root['type'] == 'crypt':
+        source = unique('path', root['pkname'])
+        if source['fstype'] != 'crypto_LUKS' or source['fsver'] != '2':
+            raise ValueError('Se requiere una partición LUKS2.')
+    if (source['type'] != 'part' or not source['pkname'] or source['pkname'] != esp['pkname']
+            or unique('path', source['pkname'])['type'] != 'disk'):
+        raise ValueError('La ESP no pertenece al disco seleccionado.')
+    return root['path'], esp['path']
+
+
+def validate_devices(top, manifest):
+    root_uuid, esp_uuid = manifest['filesystem_uuid'], manifest['boot_uuid']
+    if not re.fullmatch(r'[0-9a-fA-F]{4}-[0-9a-fA-F]{4}', esp_uuid):
+        raise ValueError('UUID EFI inválido.')
+    rows = json.loads(output('lsblk', '--json', '--list', '--paths', '--output',
+                             'PATH,PKNAME,TYPE,FSTYPE,FSVER,UUID,PARTTYPE,MOUNTPOINTS'))['blockdevices']
+    root, esp = partition_pair(rows, root_uuid, esp_uuid)
+    mounted = output('findmnt', '-n', '--nofsroot', '-o', 'SOURCE', '-T', top)
+    if not os.path.samefile(root, mounted):
+        raise ValueError('El volumen montado no corresponde al manifiesto.')
+    for path, uuid in [(root, root_uuid), (esp, esp_uuid)]:
+        matches = output('blkid', '-c', '/dev/null', '-t', 'UUID=' + uuid, '-o', 'device').splitlines()
+        if (len(matches) != 1 or not os.path.samefile(path, matches[0])
+                or not os.path.samefile(path, '/dev/disk/by-uuid/' + uuid)):
+            raise ValueError('El UUID de recuperación no es inequívoco.')
+    return root, esp
+
+
+def inspect_recovery(top, mode):
+    plan(top, mode)
+    manifest = json.loads((top / FACTORY / 'manifest.json').read_text())
+    devices = validate_devices(top, manifest)
+    pending = pending_mode(top)
+    if pending and pending != mode:
+        raise ValueError('El modo no coincide con la operación pendiente.')
+    return manifest, devices, pending
+
+
 def restore_offline(top, mode, resume_only=False, marker=None):
     top = Path(top).resolve()
     review = plan(top, mode)
@@ -189,6 +244,7 @@ def restore_offline(top, mode, resume_only=False, marker=None):
         raise ValueError('Desmonta la instalación antes de restablecerla.')
     factory = top / FACTORY
     manifest = json.loads((factory / 'manifest.json').read_text())
+    validate_devices(top, manifest)
     baseline = Path(manifest['system']).name
     for executable in ['bin/switch-to-configuration', 'sw/bin/nix-env']:
         if not store_file_exists(top / '@nix/store', Path(baseline) / executable):
@@ -315,13 +371,15 @@ def install_bootloader(top, manifest):
     root = Path(tempfile.mkdtemp(prefix='ayusos-restored-', dir=top.parent))
     mounts = []
     try:
-        device = '/dev/disk/by-uuid/' + manifest['filesystem_uuid']
+        device, esp = validate_devices(top, manifest)
         for mountpoint, subvol in [(root, '@'), (root / 'home', '@home'), (root / 'nix', '@nix'),
                                   (root / 'var/log', '@log'), (root / 'var/cache', '@cache')]:
             mountpoint.mkdir(parents=True, exist_ok=True)
             run('mount', '-t', 'btrfs', '-o', 'subvol=' + subvol, device, mountpoint)
             mounts.append(mountpoint)
-        run('mount', '/dev/disk/by-uuid/' + manifest['boot_uuid'], root / 'boot')
+        if validate_devices(top, manifest) != (device, esp):
+            raise ValueError('Cambió el disco durante la recuperación.')
+        run('mount', '-t', 'vfat', esp, root / 'boot')
         mounts.append(root / 'boot')
         baseline = manifest['system']
         run('nixos-enter', '--root', root, '--', baseline + '/sw/bin/nix-env',
@@ -342,7 +400,7 @@ def device_mount(device, writable=False):
     if not uuid or uuid in mounted:
         raise ValueError('La partición está montada. Desmóntala antes de continuar.')
     with tempfile.TemporaryDirectory(prefix='ayusos-recovery-', dir='/run') as work:
-        run('mount', '-t', 'btrfs', '-o', 'subvolid=5,' + ('rw' if writable else 'ro'), device, work)
+        run('mount', '-t', 'btrfs', '-o', 'subvolid=5,' + ('rw' if writable else 'ro,rescue=nologreplay'), device, work)
         try:
             yield Path(work)
         finally:
@@ -408,10 +466,11 @@ def main():
         print(json.dumps(plan(args.root, args.mode), ensure_ascii=False, indent=2))
     elif args.action == 'device-status':
         with device_mount(args.root) as top:
-            plan(top, args.mode)
+            inspect_recovery(top, pending_mode(top) or args.mode)
             print(pending_mode(top) or 'new')
     elif args.action == 'device-plan':
         with device_mount(args.root) as top:
+            inspect_recovery(top, args.mode)
             print(json.dumps(plan(top, args.mode), ensure_ascii=False, indent=2))
     else:
         if args.confirm != 'RESTABLECER' or os.geteuid() != 0:
@@ -434,11 +493,16 @@ def main():
                     args.mode = pending
                 if pending and pending != args.mode:
                     raise ValueError('El modo no coincide con la operación pendiente.')
-                plan(top, args.mode)
+                inspect_recovery(top, args.mode)
             start_worker(args.root, args.mode, bool(pending))
         elif args.action in ('worker', 'worker-resume'):
             marker = Path('/run/ayusos-restore/started')
+            with device_mount(args.root) as top:
+                before = inspect_recovery(top, args.mode)
             with device_mount(args.root, writable=True) as top:
+                # Replay may have exposed a different transaction or device.
+                if inspect_recovery(top, args.mode) != before:
+                    raise ValueError('Cambió el estado tras reproducir el registro. Revisa la operación de nuevo.')
                 journal = top / FACTORY / 'transaction.json'
                 if marker.exists() and not journal.exists():
                     return  # A previous worker finished before reporting success.

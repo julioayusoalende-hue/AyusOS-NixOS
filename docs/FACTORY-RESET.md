@@ -14,8 +14,9 @@ habilitar en una imagen de pruebas con
 - **Borrar datos personales:** además restaura el `/home` inicial. Elimina las
   aplicaciones y datos añadidos desde la instalación, incluidos Flatpaks.
 - Las cuentas añadidas después de instalar desaparecen en ambos modos. En el
-  modo de conservación, sus carpetas siguen existiendo; un administrador deberá
-  recuperar el acceso a las cuentas que ya no están en la base original.
+  modo de conservación, los archivos mantienen sus UID y GID numéricos.
+  Un administrador debe revisar la propiedad antes de asignar de nuevo esos
+  identificadores y restablecer el acceso de las cuentas correspondientes.
 - Se conservan el cifrado del disco y la contraseña de desbloqueo LUKS.
 - No es un borrado seguro del soporte ni afecta a copias externas.
 
