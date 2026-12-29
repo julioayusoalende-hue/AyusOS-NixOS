@@ -47,10 +47,13 @@ repositorio. El producto no debe anunciar backups externos activos sin destino.
 
 ## Configurar RC1 TESTING antes de compilar
 
-El valor de fábrica de `config/testing-channel.json` es `null`. Para generar
-una imagen conectada, obtén por un medio de confianza la **clave pública** PEM
-de pruebas y confirma su SHA-256 con el responsable de la firma. Mantén fuera
-del proyecto todas las claves privadas. El contenido del proyecto viaja en la ISO.
+La candidata RC1 oficial incluye en `config/testing-channel.json` la URL HTTPS
+del canal y su **clave pública** PEM fijada, con secuencia mínima 1 y
+`autoApply: false`. Las comprobaciones no instalan nuevas generaciones de forma
+automática. Para crear una compilación propia, obtén por un medio de confianza
+la clave pública de tu canal y confirma su SHA-256 con el responsable de la firma.
+Mantén fuera del proyecto todas las claves privadas. El contenido del proyecto
+viaja en la ISO. Un valor `null` desactiva el canal.
 
 Desde la raíz del proyecto, define `AYUSOS_URL` con la URL HTTPS del directorio
 sin barra final, `AYUSOS_PEM` con la ruta al PEM público, `AYUSOS_PIN` con el
