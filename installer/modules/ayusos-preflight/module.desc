@@ -1,0 +1,5 @@
+---
+type: job
+name: ayusos-preflight
+interface: python
+script: main.py

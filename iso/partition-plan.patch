@@ -1,0 +1,12 @@
+--- a/src/modules/partition/jobs/FillGlobalStorageJob.cpp
++++ b/src/modules/partition/jobs/FillGlobalStorageJob.cpp
+@@ -171,6 +171,9 @@
+     : m_devices( devices )
+     , m_bootLoaderPath( bootLoaderPath )
+ {
++    // Expose the proposed layout before any job writes to disk.
++    Calamares::JobQueue::instance()->globalStorage()->insert(
++        "ayusosPartitionPlan", createPartitionList() );
+ }
+ 
+ QString

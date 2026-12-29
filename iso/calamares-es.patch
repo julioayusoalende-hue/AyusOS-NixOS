@@ -1,0 +1,24 @@
+--- a/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
++++ b/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
+@@ -101,7 +101,7 @@
+         Branding::instance()->image(
+             { "utilities-log-viewer", "utilities-terminal", "text-x-log", "text-x-changelog", "preferences-log" },
+             QSize( 32, 32 ) ),
+-        "Toggle log" );
++        tr( "Toggle log" ) );
+     auto toggleLogButton = dynamic_cast< QToolButton* >( toolBar->widgetForAction( toggleLogAction ) );
+     connect( toggleLogButton, &QToolButton::clicked, this, &ExecutionViewStep::toggleLog );
+ 
+--- a/lang/calamares_es.ts
++++ b/lang/calamares_es.ts
+@@ -179,6 +179,10 @@
+   </context>
+   <context>
+     <name>Calamares::ExecutionViewStep</name>
++    <message>
++      <source>Toggle log</source>
++      <translation>Registro</translation>
++    </message>
+     <message>
+       <location filename="../src/libcalamaresui/viewpages/ExecutionViewStep.cpp" line="77"/>
+       <source>%p%</source>

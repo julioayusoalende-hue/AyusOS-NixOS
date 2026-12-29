@@ -1,0 +1,37 @@
+desktop-image: "jade.png"
+desktop-color: "#102e27"
+title-text: ""
+terminal-font: "Unifont Regular 16"
++ label {
+  left = 9%
+  top = 19%
+  width = 82%
+  height = 42
+  font = "DejaVu Sans Bold 30"
+  text = "AyusOS   /   Instalación y recuperación"
+  color = "#62e9be"
+}
++ boot_menu {
+  left = 9%
+  top = 31%
+  width = 84%
+  height = 43%
+  item_font = "DejaVu Sans Regular 20"
+  selected_item_font = "DejaVu Sans Regular 20"
+  item_color = "#ecfff8"
+  selected_item_color = "#55e9ae"
+  item_height = 30
+  item_spacing = 6
+  icon_width = 0
+  icon_height = 0
+}
++ label {
+  id = "__timeout__"
+  left = 9%
+  top = 80%
+  width = 82%
+  height = 32
+  font = "DejaVu Sans Regular 20"
+  color = "#eafff6"
+  text = "Inicio automático en %d s"
+}

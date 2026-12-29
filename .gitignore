@@ -1,0 +1,14 @@
+__pycache__/
+result
+result-*
+/.vm/
+/.codex/
+/.agents/
+/.aws/
+*.iso
+*.qcow2
+*.raw
+*.img
+*.log
+.env
+.env.*

@@ -1,0 +1,5 @@
+---
+type: job
+name: ayusos-factory
+interface: python
+script: main.py
