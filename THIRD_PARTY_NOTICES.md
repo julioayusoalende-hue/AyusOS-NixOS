@@ -22,6 +22,9 @@ licencias de software, marcas, fuentes o recursos gráficos de terceros.
 - **Quietud de Jade**: originales SVG, PNG y logotipo con
   [procedencia documentada](assets/quietud-de-jade/provenance.json). La licencia
   del código no presupone una licencia adicional para las imágenes ni las marcas.
+- **Icono de Bazaar**: SVG original de Tobias Bernard, basado en la plantilla
+  Adwaita del GNOME Design Team, **CC BY-SA 4.0**. Se conserva el fichero de
+  edición junto con el icono exportado; [fuentes, atribución, licencia y hashes](assets/bazaar-panel/README.md).
 
 ## Adaptaciones de paquetes durante la construcción
 

@@ -53,7 +53,7 @@
       factory-tools = (import ./packages/factory-tools.nix { inherit pkgs; }).gui;
       calamares = self.nixosConfigurations.ayusos-kde.pkgs.calamares-nixos-extensions;
       installer = let python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]); in
-        pkgs.runCommand "ayusos-installer-tests" { nativeBuildInputs = [ python pkgs.openssl ]; } ''
+        pkgs.runCommand "ayusos-installer-tests" { nativeBuildInputs = [ python pkgs.openssl pkgs.kdePackages.kconfig ]; } ''
           cp -r ${self} source
           chmod -R u+w source
           export AYUSOS_UPSTREAM_BACKEND=${pkgs.calamares-nixos-extensions.src}/modules/nixos/main.py
@@ -61,6 +61,9 @@
           python source/tests/test_installer.py
           python source/tests/test_bazaar.py
           python source/tests/check_resources.py
+          python source/tests/test_kde_animations.py
+          python source/tests/test_plasma_panel.py
+          AYUSOS_REQUIRE_NATIVE_KCONFIG=1 python source/tests/test_dolphin_defaults.py
           python source/tests/test_factory_reset.py
           python source/tests/test_update.py
           touch $out
@@ -91,10 +94,20 @@
           && cfg.programs.gnome-disks.enable && cfg.services.udisks2.enable
           && has "gnome-disk-utility"
           && has "chromium" && !has "google-chrome"
+          && builtins.fromJSON cfg.environment.etc."chromium/initial_preferences".text == {
+            browser.theme = {
+              user_color2 = -14244198;
+              color_variant2 = 1;
+              color_scheme2 = 0;
+            };
+            extensions.theme.id = "user_color_theme_id";
+          }
           && mime."text/html" == "chromium-browser.desktop"
           && mime."x-scheme-handler/http" == "chromium-browser.desktop"
           && mime."x-scheme-handler/https" == "chromium-browser.desktop"
           && !builtins.any has [ "discover" "gnome-software" "ayusos-store" "bazaar" ]
+          && has "ayusos-bazaar-panel-launcher" == kde
+          && (cfg.systemd.user.services ? ayusos-dolphin-trash-defaults) == kde
           && builtins.all has (if kde then plasmaApps else xfceApps)
           && !builtins.any has (if kde then xfceApps else plasmaApps ++ [ "partitionmanager" ])
           && mime."application/pdf" == (if kde then "org.kde.okular.desktop" else "atril.desktop")
@@ -123,6 +136,7 @@
       in pkgs.writeText "ayusos-installed-configs.json"
         (builtins.toJSON (nixpkgs.lib.genAttrs [ "kde" "xfce" ] checkDesktop));
       branding = self.packages.x86_64-linux.branding;
+      bazaar-panel = import ./packages/bazaar-panel.nix { inherit pkgs; };
       xfce-theme = import ./packages/xfce-theme.nix {
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
       };

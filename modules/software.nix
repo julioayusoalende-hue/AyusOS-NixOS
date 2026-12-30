@@ -14,7 +14,22 @@ in {
     let licenses = lib.toList (pkg.meta.license or []);
     in licenses != [] && lib.all (license: builtins.isAttrs license &&
       ((license.free or true) || (license.redistributable or false))) licenses;
-  programs.chromium.enable = true;
+  programs.chromium = {
+    enable = true;
+    # Initial preferences are consumed on Chromium's first run only, rather
+    # than installed as a policy or written into existing user profiles.
+    # Chromium 159's native Aguamarina swatch = RGB(38, 166, 154), TonalSpot.
+    # SkColor is signed ARGB32 when stored as a preference (0xff26a69a).
+    # color_scheme2 = 0 follows the system's light/dark appearance.
+    initialPrefs = {
+      browser.theme = {
+        user_color2 = -14244198;
+        color_variant2 = 1;
+        color_scheme2 = 0;
+      };
+      extensions.theme.id = "user_color_theme_id";
+    };
+  };
   programs.gnome-disks.enable = true;
   services.udisks2.enable = true;
   environment.etc."xdg/fastfetch".source = ../assets/rolling/fastfetch;

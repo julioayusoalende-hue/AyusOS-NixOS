@@ -11,13 +11,26 @@ pkgs.runCommand "ayusos-rolling-branding" { nativeBuildInputs = [ pkgs.python3 ]
   substituteInPlace $out/etc/xdg/kdeglobals \
     --replace-fail 'TerminalApplication=ghostty' 'TerminalApplication=konsole' \
     --replace-fail 'TerminalService=com.mitchellh.ghostty.desktop' 'TerminalService=org.kde.konsole.desktop'
-  cat > $out/share/ayusos/plasma-panel.ini <<'INI'
+  # Desktop file names in LibreOffice's Nix package can differ from distro
+  # packages. Resolve only the Start Center, not Writer or another component.
+  officeDesktop=
+  for candidate in startcenter.desktop libreoffice-startcenter.desktop; do
+    if [ -f ${pkgs.libreoffice}/share/applications/"$candidate" ]; then
+      officeDesktop="$candidate"
+      break
+    fi
+  done
+  test -n "$officeDesktop"
+  cat > $out/share/ayusos/plasma-panel.ini <<INI
 [Panel]
-Launchers=applications:org.kde.dolphin.desktop,applications:org.kde.konsole.desktop,applications:chromium-browser.desktop,applications:systemsettings.desktop
+Launchers=applications:org.kde.dolphin.desktop,applications:org.kde.konsole.desktop,applications:chromium-browser.desktop,applications:thunderbird.desktop,applications:$officeDesktop,applications:io.github.kolunmi.Bazaar.desktop,applications:systemsettings.desktop
 ClockDateDisplayFormat=BelowTime
 INI
   grep -Fq applications:chromium-browser.desktop $out/share/ayusos/plasma-panel.ini
   layout=$out/share/plasma/look-and-feel/org.ayusos.rolling.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
+  # The Rolling import remains immutable and hash-checked. Apply the NixOS
+  # variant in the output derivation instead of editing imported artwork.
+  install -m644 ${./plasma-panel.js} "$layout"
   substituteInPlace "$layout" \
     --replace-fail '/usr/local/share/wallpapers/Next' "$out/share/wallpapers/org.ayusos.wallpaper.quietud-de-jade/" \
     --replace-fail '/usr/share/ayusos/plasma-panel.ini' "$out/share/ayusos/plasma-panel.ini"
