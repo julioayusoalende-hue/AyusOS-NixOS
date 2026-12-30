@@ -27,6 +27,11 @@ Launchers=applications:org.kde.dolphin.desktop,applications:org.kde.konsole.desk
 ClockDateDisplayFormat=BelowTime
 INI
   grep -Fq applications:chromium-browser.desktop $out/share/ayusos/plasma-panel.ini
+  # Xfce Docklike resolves the same LibreOffice desktop file by ID without
+  # its suffix. Generate a vendor default, not a per-user configuration.
+  mkdir -p "$out/etc/xdg/xfce4/panel"
+  substitute ${../config/xfce-docklike.rc} "$out/etc/xdg/xfce4/panel/docklike.rc" \
+    --replace-fail '@office@' "''${officeDesktop%.desktop}"
   layout=$out/share/plasma/look-and-feel/org.ayusos.rolling.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
   # The Rolling import remains immutable and hash-checked. Apply the NixOS
   # variant in the output derivation instead of editing imported artwork.
@@ -48,7 +53,7 @@ INI
   ln -s ayusos-inicio.png "$apps/org.xfce.panel.applicationsmenu.png"
   test -s "$apps/org.xfce.panel.applicationsmenu.png"
   ln -s "$papirus/64x64/places/user-teal-desktop.svg" "$apps/org.xfce.panel.showdesktop.svg"
-  for app in org.kde.dolphin dolphin system-file-manager; do
+  for app in org.kde.dolphin dolphin org.xfce.thunar thunar system-file-manager; do
     ln -s "$papirus/64x64/places/folder-teal.svg" "$out/share/icons/AyusOS/128x128/apps/$app.svg"
   done
   for size in 16 22 24 32 48 64; do

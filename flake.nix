@@ -94,6 +94,7 @@ CONF
           python source/tests/check_resources.py
           python source/tests/test_kde_animations.py
           python source/tests/test_plasma_panel.py
+          python source/tests/test_xfce_panel.py
           AYUSOS_REQUIRE_NATIVE_KCONFIG=1 python source/tests/test_dolphin_defaults.py
           python source/tests/test_factory_reset.py
           python source/tests/test_update.py
@@ -141,7 +142,10 @@ CONF
           && mime."x-scheme-handler/http" == "chromium-browser.desktop"
           && mime."x-scheme-handler/https" == "chromium-browser.desktop"
           && !builtins.any has [ "discover" "gnome-software" "ayusos-store" "bazaar" ]
-          && has "ayusos-bazaar-panel-launcher" == kde
+          && has "ayusos-bazaar-panel-launcher"
+          && has "xfce4-docklike-plugin" == (!kde)
+          && (cfg.environment.etc ? "xdg/xfce4/panel/default.xml") == (!kde)
+          && (cfg.environment.etc ? "xdg/xfce4/panel/docklike.rc") == (!kde)
           && (cfg.systemd.user.services ? ayusos-dolphin-trash-defaults) == kde
           && builtins.all has (if kde then plasmaApps else xfceApps)
           && !builtins.any has (if kde then xfceApps else plasmaApps ++ [ "partitionmanager" ])

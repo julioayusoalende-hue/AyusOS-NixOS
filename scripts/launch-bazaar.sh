@@ -1,4 +1,4 @@
-# Plasma must resolve the same desktop ID while Bazaar installs asynchronously.
+# The panel must resolve the same desktop ID while Bazaar installs asynchronously.
 # Never reinstall or elevate here, including when a user explicitly removed it.
 app=io.github.kolunmi.Bazaar
 scope=
@@ -21,5 +21,8 @@ elif [[ -e "${AYUSOS_BAZAAR_INSTALLED_MARKER:-/var/lib/ayusos/bazaar-installed}"
   message='Bazar no está instalado. Si lo has desinstalado, se respetará tu decisión. Puedes volver a instalarlo desde Flathub cuando quieras.'
 else
   message='Bazar aún no está instalado. Comprueba tu conexión a Internet: AyusOS lo instalará en segundo plano y reintentará si falla la descarga.'
+fi
+if [[ ${AYUSOS_BAZAAR_DIALOG:-kdialog} == zenity ]]; then
+  exec zenity --info --title=Bazar --no-markup --width=460 --text="$message"
 fi
 exec kdialog --title Bazar --msgbox "$message"

@@ -37,7 +37,7 @@ servicio con DRM o dispositivo sin probarlo.
 
 **Bazaar** es la tienda Flatpak de KDE y Xfce. En español aparece como **Bazar**. KDE excluye Discover y Xfce prescinde de GNOME Software. Tras instalar
 AyusOS, el sistema inicia la descarga desde Flathub en segundo plano para todos
-los usuarios. En RC2, KDE incorpora un acceso visible desde el primer inicio: explica el estado si Bazar todavía no está instalado; Xfce mantiene el comportamiento anterior. Hace falta
+los usuarios. En esta revisión RC2, KDE y Xfce incorporan un acceso visible desde el primer inicio: explica el estado si Bazar todavía no está instalado. Hace falta
 conexión a Internet y espacio para las bibliotecas y extensiones compartidas.
 La sesión live no descarga Bazaar.
 
@@ -68,6 +68,10 @@ la instalación, los indicadores inferiores permiten cambiar de consejo.
   tiene el tema Aguamarina inicial, con apariencia del dispositivo. Véase
   [la matriz de pruebas de RC2](docs/RC2-DESKTOP.md).
 - Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal.
+  En esta revisión, prepara un panel inferior único de 44 px, menú AyusOS,
+  tareas mediante iconos y accesos equivalentes a KDE (Thunar y Terminal de Xfce),
+  bandeja, reloj y mostrar escritorio. Los perfiles existentes conservan sus ajustes.
+  El panel nativo de Xfce no reproduce literalmente el efecto flotante de Plasma.
 - SDDM y LightDM usan Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
   GTK 4/libadwaita y el acabado completo necesitan pruebas gráficas.
 

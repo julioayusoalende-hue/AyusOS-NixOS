@@ -1,14 +1,17 @@
-{ pkgs }:
+{ pkgs, desktop ? "kde" }:
+assert builtins.elem desktop [ "kde" "xfce" ];
 let
   launcher = pkgs.writeShellApplication {
     name = "ayusos-launch-bazaar";
-    runtimeInputs = [ pkgs.flatpak pkgs.kdePackages.kdialog ];
-    text = builtins.readFile ../scripts/launch-bazaar.sh;
+    runtimeInputs = [ pkgs.flatpak ] ++ (if desktop == "xfce" then [ pkgs.zenity ] else [ pkgs.kdePackages.kdialog ]);
+    text = ''
+      export AYUSOS_BAZAAR_DIALOG=${if desktop == "xfce" then "zenity" else "kdialog"}
+    '' + builtins.readFile ../scripts/launch-bazaar.sh;
   };
   desktopId = "io.github.kolunmi.Bazaar";
 in pkgs.runCommand "ayusos-bazaar-panel-launcher" {} ''
   mkdir -p "$out/share/applications"
-  # Same desktop ID as Flatpak's export, not a second application. Plasma can
+  # Same desktop ID as Flatpak's export, not a second application. The panel can
   # resolve the pin from first login; either desktop entry launches Bazaar.
   cat > "$out/share/applications/${desktopId}.desktop" <<'DESKTOP'
 [Desktop Entry]

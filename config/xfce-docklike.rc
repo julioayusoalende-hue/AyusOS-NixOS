@@ -1,0 +1,14 @@
+# Docklike 0.5.1 vendor preferences; never installed over a user's own rc.
+# Desktop IDs omit .desktop, as required by the plugin.
+[user]
+pinned=thunar;xfce4-terminal;chromium-browser;thunderbird;@office@;io.github.kolunmi.Bazaar;xfce-settings-manager;
+forceIconSize=true
+iconSize=32
+indicatorOrientation=0
+indicatorStyle=0
+inactiveIndicatorStyle=1
+indicatorColorFromTheme=true
+showPreviews=true
+noWindowsListIfSingle=true
+keyComboActive=false
+keyAloneActive=false

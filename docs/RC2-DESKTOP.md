@@ -18,6 +18,14 @@ El canal RC1, las ISO y sus manifiestos firmados no se modifican por este trabaj
   y reconexión de la red durante la instalación de Bazaar. El acceso de KDE
   debe estar visible desde Live y explicar el estado si aún no está instalado;
   una vez instalado abre el Flatpak sin duplicar la entrada ni reinstalarlo.
+- Xfce: panel único inferior de 44 px, ancho completo, siempre visible;
+  lanzador AyusOS y tareas por iconos (Docklike), accesos Thunar, Terminal de
+  Xfce, Chromium, Thunderbird, LibreOffice, Bazar y Preferencias; bandeja,
+  sonido, reloj con fecha y mostrar escritorio a la derecha. Dos separadores
+  elásticos aproximan el grupo centrado; no se imita el efecto flotante de
+  Plasma mediante scripts. Verificar los siete accesos y el diálogo GTK de
+  Bazar en Live y en una cuenta nueva, cambio manual y persistencia al reiniciar;
+  comprobar que una cuenta existente no pierde su disposición.
 - Animaciones de Plasma: una marca antes del extremo instantáneo (penúltima
   marca, factor 0,5), Escalar al abrir/cerrar (150 ms configurados, escala
   entrada/salida 0,80), Estirar al maximizar y entrar en pantalla completa,
