@@ -3,9 +3,15 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**RC1 TESTING publicada (no estable).** [Descarga KDE Plasma o Xfce y sus sumas SHA-256](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING). Las dos ISO originales del commit `50272c62e7a6dc7d32bf3086b753b0b5d8757c18` han superado diez pruebas cada una en máquinas virtuales UEFI: instalación, cifrado, rollback, protección de otro disco, ambos modos de fábrica, reanudación, funcionamiento sin red, Bazar y LibreOffice Writer. No son las compilaciones de CI con hashes distintos. Quedan pendientes pruebas de hardware real, especialmente gráficos NVIDIA y Bluetooth. Recomendamos probar primero en una VM.
+**RC2 TESTING publicada (no estable).** [Descarga KDE Plasma o Xfce y sus sumas SHA-256](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC2-TESTING). Las dos ISO exactas del [código verificado](https://github.com/julioayusoalende-hue/AyusOS-NixOS/tree/266bee9c1e85fe68bef220205e723c01e5722760) han superado **31 pruebas reales en máquinas virtuales UEFI** (17 KDE, 14 Xfce), además de 10 comprobaciones de Nix y 122 pruebas automatizadas ejecutadas. Se verificaron instalación UEFI/LUKS2, arranque, actualización firmada de laboratorio, reinicio opcional, recuperación tras cortes de corriente, copias cifradas y restauración, protección del segundo disco, Bazar, LibreOffice y configuración visual.
 
-**ISO completas en SourceForge (RC1 TESTING):** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso.sha256). [Verificación de las dos ISO completas](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52662388656).
+**ISO completas en SourceForge (RC2 TESTING):** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso.sha256).
+
+Las dos ISO completas de SourceForge se han descargado de nuevo y comparado íntegramente con las imágenes probadas ([verificación pública](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52799184985)); se ha conservado la descarga estable predeterminada.
+
+**Verificación de autenticidad:** descarga el [manifiesto](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/RC2-TESTING/MANIFEST.json), [su firma](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/RC2-TESTING/MANIFEST.json.sig) y la [clave pública](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/RC2-TESTING/AyusOS-NixOS-PUBLIC-KEY.pem). Comprueba que `sha256sum AyusOS-NixOS-PUBLIC-KEY.pem` devuelve `f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c` (huella anclada también en `config/testing-channel.json` del código probado), y verifica la firma con `openssl dgst -sha256 -verify AyusOS-NixOS-PUBLIC-KEY.pem -signature MANIFEST.json.sig MANIFEST.json`. Después comprueba que la suma de tu ISO coincide con el manifiesto firmado. No uses archivos que no superen la comprobación.
+
+La [RC1 TESTING](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING) permanece como versión histórica. RC2 no sustituye a Debian 2.0.1 ni Rolling 2.0 estables. No se ha validado una migración automática desde RC1; recomendamos probar RC2 en una VM nueva. Quedan pendientes pruebas en hardware físico (especialmente NVIDIA, Bluetooth, Wi-Fi y suspensión).
 
 [Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki)
 
@@ -37,7 +43,7 @@ servicio con DRM o dispositivo sin probarlo.
 
 **Bazaar** es la tienda Flatpak de KDE y Xfce. En español aparece como **Bazar**. KDE excluye Discover y Xfce prescinde de GNOME Software. Tras instalar
 AyusOS, el sistema inicia la descarga desde Flathub en segundo plano para todos
-los usuarios. El lanzador aparece cuando termina la instalación. Hace falta
+los usuarios. En RC2, ambos escritorios muestran el lanzador desde el primer inicio y explican el estado si aún no está instalado. Hace falta
 conexión a Internet y espacio para las bibliotecas y extensiones compartidas.
 La sesión live no descarga Bazaar.
 
@@ -63,9 +69,8 @@ la instalación, los indicadores inferiores permiten cambiar de consejo.
   PNG renderizados directamente a **3840 × 2160**, sin ampliar un raster menor.
 - Colección: 13 parejas, incluida Cumbre de Jade y los originales de Rolling.
 - Resaltado: **RGB 25,181,121 / #19b579**.
-- KDE conserva el esquema AyusOSRolling, tema global y panel, con rutas y
-  lanzadores adaptados a NixOS y a las aplicaciones presentes.
-- Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal.
+- KDE conserva el esquema AyusOSRolling y el tema global. RC2 incorpora panel inferior centrado de 44 px, animaciones ajustadas y preferencias iniciales de Dolphin. Chromium usa Aguamarina inicialmente.
+- Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal. RC2 dispone de un panel inferior único de 44 px, los mismos siete accesos equivalentes, indicadores compactos y un separador nativo para centrar el grupo inicial. La posición puede variar si cambian los indicadores; los perfiles existentes conservan sus ajustes.
 - SDDM y LightDM usan Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
   GTK 4/libadwaita y el acabado completo necesitan pruebas gráficas.
 
@@ -77,15 +82,13 @@ Para regenerarla: instalar `CairoSVG==2.9.1` y ejecutar
 ## Instalación y mantenimiento
 
 Calamares permite seleccionar KDE o Xfce desde cualquiera de las dos imágenes.
-Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados para
+Esta edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados para
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-La RC1 oficial lleva configurada la URL HTTPS del canal TESTING y su clave pública fijada. Por defecto solo comprueba. Preparar una generación exige
-aprobación firmada y habilitar la instalación automática. Flatpak mantiene sus
-propios temporizadores. Incluye limpieza de generaciones, scrub, instantáneas y
-soporte de backups cifrados con Restic. **Los backups externos necesitan un
-destino y credenciales reales; no están activos sin configurarlos.** El canal actual aún no distribuye módulos ni servicios arbitrarios; el aviso inicial firmado no aprueba ninguna actualización. No hay rollback automático por fallo de arranque.
+RC2 usa un canal HTTPS firmado separado, con clave pública fijada y comprobación diaria persistente. Solo prepara automáticamente actualizaciones aprobadas y compatibles con la revisión permitida, en alimentación de red. No activa servicios ni fuerza el reinicio; una notificación permite posponerlo o reiniciar. El aviso inicial firmado no aprueba ninguna actualización. RC1 conserva su canal y comportamiento anteriores. Flatpak mantiene sus propios temporizadores.
+
+Incluye limpieza de generaciones, scrub, instantáneas y copias cifradas con Restic. **Las copias externas necesitan un destino confirmado, UUID y credenciales reales; no están activas sin configurarlos.** El canal no distribuye módulos ni servicios arbitrarios. Los saltos de rama mayor y la migración entre candidatas precisan un mecanismo firmado probado por separado.
 
 [Detalles del mantenimiento y copias](docs/MAINTENANCE.md).
 
@@ -105,8 +108,7 @@ La operación se realiza desde el USB, sobre la instalación desmontada.
 La recuperación experimental requiere habilitación explícita. Si se interrumpe
 el proceso, systemd vuelve a iniciarlo. Después de un apagado, el USB puede
 continuar con `ayusos.resume=UUID`. Consulta la guía antes de utilizarlo.
-Hay pruebas unitarias de planificación, validación y conservación/borrado con
-comandos de disco simulados; no sustituyen ensayos con Btrfs real ni cortes de luz.
+Los dos perfiles RC2 superaron ensayos de recuperación con Btrfs real en máquinas virtuales, incluyendo un corte controlado y protección de un segundo disco. Borrar archivos mediante recuperación no equivale a un borrado seguro; no sustituye a una copia externa.
 [Diseño y matriz de validación](docs/FACTORY-RESET.md).
 
 ## Arranque
