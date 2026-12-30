@@ -1,5 +1,6 @@
 """Desktop notifier safety and idempotence; never starts a real reboot."""
 import json
+import hashlib
 from pathlib import Path
 import os
 import stat
@@ -15,14 +16,17 @@ import update_notifications as api
 
 BOOT = "e2108519-ad7e-41d9-8191-37cf0748f269"
 OLD_BOOT = "a4a73d29-9bf0-4c7e-97e2-e9026ad44d57"
+TARGET = "a" * 64
+OTHER_TARGET = "b" * 64
 
 
-def notice_dict(status="prepared-for-boot", sequence=7, reboot=7, checked=1798600000, boot=BOOT):
+def notice_dict(status="prepared-for-boot", sequence=7, reboot=7, checked=1798600000, boot=BOOT, target=TARGET):
     obj = {"status": status, "checkedAt": checked, "bootId": boot, "rebootNeeded": reboot is not None}
     if sequence is not None:
         obj["sequence"] = sequence
     if reboot is not None:
         obj["rebootSequence"] = reboot
+        obj["rebootTarget"] = target
     return obj
 
 
@@ -104,11 +108,17 @@ class StrictNoticeTests(unittest.TestCase):
         for mutate in ({"status": "<script>alert(1)</script>"}, {"status": []}, {"checkedAt": True},
                        {"checkedAt": -1}, {"rebootNeeded": 1}, {"sequence": True}, {"rebootSequence": 0},
                        {"command": "sudo reboot -f"}, {"bootId": "$(reboot)"}, {"bootId": []},
-                       {"rebootNeeded": False}, {"sequence": None}):
+                       {"rebootNeeded": False}, {"sequence": None}, {"rebootTarget": None},
+                       {"rebootTarget": "A" * 64}, {"rebootTarget": "a" * 63}, {"rebootTarget": "g" * 64},
+                       {"rebootTarget": "$(reboot)"}):
             cases.append(json.dumps(dict(notice_dict(), **mutate)).encode())
         missing = notice_dict()
         del missing["rebootSequence"]
         cases.append(json.dumps(missing).encode())
+        missing = notice_dict()
+        del missing["rebootTarget"]
+        cases.append(json.dumps(missing).encode())
+        cases.append(json.dumps(dict(notice_dict(reboot=None), rebootTarget=TARGET)).encode())
         for data in cases:
             with self.subTest(data=data):
                 self.write(data)
@@ -133,7 +143,7 @@ class EventTests(unittest.TestCase):
 
     def watcher(self):
         return api.Watcher(self.transport, self.path, read=lambda: self.notice,
-                           prepared=lambda: True, current_boot=lambda n: n.boot_id == BOOT)
+                           prepared=lambda target: True, current_boot=lambda n: n.boot_id == BOOT)
 
     def test_deduplicate_across_checks_dismiss_and_new_process(self):
         watcher = self.watcher()
@@ -161,6 +171,7 @@ class EventTests(unittest.TestCase):
         watcher.poll()
         event = self.transport.send.call_args.args[0]
         self.assertEqual(event.reboot_sequence, 7)
+        self.assertEqual(event.reboot_target, TARGET)
         self.assertIn("No se reiniciará automáticamente", event.body)
         self.notice = parsed(status="error", sequence=None, reboot=7)
         watcher.poll()
@@ -172,11 +183,13 @@ class EventTests(unittest.TestCase):
         self.watcher().poll()
         self.assertEqual(self.transport.send.call_count, 2)
         self.assertEqual(api.read_seen(self.path).reboot_sequence, 7)
-        self.notice = parsed(status="prepared-for-boot", sequence=9, reboot=9)
+        self.assertEqual(api.read_seen(self.path).reboot_target, TARGET)
+        self.notice = parsed(status="prepared-for-boot", sequence=9, reboot=9, target=OTHER_TARGET)
         watcher = self.watcher()
         watcher.poll()
         self.assertEqual(self.transport.send.call_args.args[0].reboot_sequence, 9)
         self.assertEqual(api.read_seen(self.path).reboot_sequence, 9)
+        self.assertEqual(api.read_seen(self.path).reboot_target, OTHER_TARGET)
         self.notice = parsed(status="applied", sequence=9, reboot=None)
         watcher.poll()
         self.assertIsNone(api.read_seen(self.path).reboot_sequence)
@@ -192,10 +205,29 @@ class EventTests(unittest.TestCase):
         watcher.poll()
         self.transport.send.assert_not_called()
         self.notice = parsed()
-        watcher.prepared = lambda: False
+        watcher.prepared = lambda target: False
         watcher.poll()
         self.transport.send.assert_not_called()
         self.transport.close_stale.assert_called_with(None)
+
+    def test_notice_for_wrong_profile_closes_stale_reboot_action(self):
+        watcher = self.watcher()
+        self.notice = parsed()
+        watcher.poll()
+        self.assertEqual(self.transport.send.call_count, 1)
+        self.transport.close_stale.assert_called_with((7, TARGET))
+        # A manual profile C invalidates the previously validated target B.
+        watcher.prepared = lambda target: target == OTHER_TARGET
+        watcher.poll()
+        self.assertEqual(self.transport.send.call_count, 1)
+        self.transport.close_stale.assert_called_with(None)
+        # If a new validated target is emitted, the previous target cannot
+        # remain actionable, even when the sequence appears unchanged.
+        self.notice = parsed(target=OTHER_TARGET)
+        watcher.poll()
+        self.assertEqual(self.transport.send.call_count, 2)
+        self.transport.close_stale.assert_called_with((7, OTHER_TARGET))
+        self.assertEqual(self.transport.send.call_args.args[0].reboot_target, OTHER_TARGET)
 
     def test_pending_renewal_is_quiet_and_continuous_errors_deduplicated(self):
         watcher = self.watcher()
@@ -236,8 +268,8 @@ class SessionAndRebootTests(unittest.TestCase):
         self.info = Mock()
         self.call = Mock(return_value=subprocess.CompletedProcess(api.REBOOT_COMMAND, 0))
 
-    def reboot(self, sequence=7):
-        return api.reboot_request(sequence, read=self.read, session=self.session, prepared=self.prepared,
+    def reboot(self, sequence=7, target=TARGET):
+        return api.reboot_request(sequence, target, read=self.read, session=self.session, prepared=self.prepared,
                                   current_boot=self.boot, confirm=self.confirm, info=self.info, call=self.call)
 
     def test_not_automatic_cancelled_or_dismissed(self):
@@ -247,7 +279,7 @@ class SessionAndRebootTests(unittest.TestCase):
         self.call.assert_not_called()
 
     def test_stale_changed_missing_invalid_or_already_booted(self):
-        for value in (None, parsed(boot=OLD_BOOT), parsed(reboot=None), parsed(reboot=8)):
+        for value in (None, parsed(boot=OLD_BOOT), parsed(reboot=None), parsed(reboot=8), parsed(target=OTHER_TARGET)):
             self.current = value
             self.assertFalse(self.reboot())
         self.current = parsed()
@@ -260,7 +292,7 @@ class SessionAndRebootTests(unittest.TestCase):
         self.confirm.assert_not_called()
 
     def test_rereads_after_confirmation(self):
-        for altered in (None, parsed(reboot=8), parsed(boot=OLD_BOOT)):
+        for altered in (None, parsed(reboot=8), parsed(boot=OLD_BOOT), parsed(target=OTHER_TARGET)):
             self.read.side_effect = [parsed(), altered]
             self.assertFalse(self.reboot())
         self.read.side_effect = lambda: parsed()
@@ -313,16 +345,49 @@ class SessionAndRebootTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             profile, booted = path / "profile", path / "booted"
-            self.assertFalse(api.generation_pending(profile, booted))
-            first, second = path / "generation1", path / "generation2"
+            self.assertFalse(api.generation_pending(TARGET, profile, booted))
+            first, second, unrelated = path / "generation1", path / "generation2", path / "generation3"
             first.mkdir()
             second.mkdir()
+            unrelated.mkdir()
+            first_target = hashlib.sha256(os.fsencode(str(first.resolve()))).hexdigest()
+            second_target = hashlib.sha256(os.fsencode(str(second.resolve()))).hexdigest()
             profile.symlink_to(first)
             booted.symlink_to(first)
-            self.assertFalse(api.generation_pending(profile, booted))
+            self.assertFalse(api.generation_pending(first_target, profile, booted))
             profile.unlink()
             profile.symlink_to(second)
-            self.assertTrue(api.generation_pending(profile, booted))
+            self.assertTrue(api.generation_pending(second_target, profile, booted))
+            profile.unlink()
+            profile.symlink_to(unrelated)
+            self.assertFalse(api.generation_pending(second_target, profile, booted))
+
+    def test_real_profile_replaced_during_confirmation_never_reboots(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            profile, booted = path / "profile", path / "booted"
+            a, b, c = (path / name for name in ("generation-a", "generation-b", "generation-c"))
+            for generation in (a, b, c):
+                generation.mkdir()
+            booted.symlink_to(a)
+            profile.symlink_to(b)
+            target = hashlib.sha256(os.fsencode(str(b.resolve()))).hexdigest()
+            self.current = parsed(target=target)
+            self.prepared.side_effect = lambda identity: api.generation_pending(identity, profile, booted)
+
+            def confirmation():
+                profile.unlink()
+                profile.symlink_to(c)
+                return True
+
+            self.confirm.side_effect = confirmation
+            self.assertFalse(self.reboot(target=target))
+            self.confirm.assert_called_once()
+            self.call.assert_not_called()
+            # The stale offer also cannot reach confirmation if clicked later.
+            self.assertFalse(self.reboot(target=target))
+            self.confirm.assert_called_once()
+            self.call.assert_not_called()
 
     def test_runtime_lock_rejects_duplicate_watchers_and_symlinks(self):
         with tempfile.TemporaryDirectory() as temp, unittest.mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": temp}):

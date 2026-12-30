@@ -115,10 +115,42 @@ class BackupSafetyTests(unittest.TestCase):
                     b'AWS_ACCESS_KEY_ID=x\nAWS_ACCESS_KEY_ID=y\n'):
             with self.assertRaises(backup.BackupError):
                 backup.parse_environment(raw)
-        for repo in ('local:/etc', './relative', 'rest:https://user:password@host/backup', 'sftp://user:password@host/backup', 'unknown:foo'):
+        for repo in ('local:/etc', './relative', 'rest:https://user:password@host/backup', 'sftp://user:password@host/backup',
+                     'rest:https://host/path?token=dummy', 's3:https://host/path#dummy',
+                     'rest:https://token@host/backup', 'rest:https://user%3Apassword@host/backup',
+                     'sftp:user:password@host:/backup', 'sftp:user@host:/backup?token=dummy',
+                     'sftp://user@host/path', 'rclone:remote:path?token=dummy',
+                     'rest:http://host/backup', 's3:http://host/bucket', 's3:HTTP://host/bucket',
+                     'rest:host/path', 'unknown:foo'):
             with self.assertRaises(backup.BackupError):
                 backup.remote_uri(repo)
         self.assertEqual(backup.remote_uri('sftp:user@host:/backups/ayusos'), 'sftp:user@host:/backups/ayusos')
+        self.assertEqual(backup.remote_uri('rest:https://host/backup'), 'rest:https://host/backup')
+        self.assertEqual(backup.remote_uri('s3:host/bucket/path'), 's3:host/bucket/path')
+
+    def test_remote_transport_rejects_plaintext_and_unapproved_endpoint_override(self):
+        for auth_url in ('http://host/v3', 'https://token@host/v3', 'https://host/v3?token=dummy'):
+            with self.assertRaises(backup.BackupError):
+                backup.parse_environment(('OS_AUTH_URL=' + auth_url + '\n').encode())
+        self.assertEqual(backup.parse_environment(b'OS_AUTH_URL=https://host/v3\n'), {'OS_AUTH_URL': 'https://host/v3'})
+        for settings in (b'endpoint = http://host', b'no_check_certificate = true',
+                         b'{"token_uri":"http:\\/\\/host"}'):
+            with self.assertRaises(backup.BackupError):
+                backup.check_auxiliary_transport(settings)
+        backup.check_auxiliary_transport(b'endpoint = https://host')
+        with mock.patch.dict(os.environ, {'AWS_ENDPOINT_URL': 'http://host',
+                                         'OS_STORAGE_URL': 'http://host',
+                                         'ST_AUTH': 'http://host',
+                                         'AZURE_ENDPOINT_SUFFIX': 'host',
+                                         'RCLONE_NO_CHECK_CERTIFICATE': 'true',
+                                         'RESTIC_AWS_ASSUME_ROLE_STS_ENDPOINT': 'http://host'}), \
+             mock.patch.object(subprocess, 'run') as command:
+            backup.run_restic('s3:host/bucket', 7, None, ['check'], {'AWS_ACCESS_KEY_ID': 'dummy'})
+            env = command.call_args.kwargs['env']
+            self.assertEqual(env.get('AWS_ACCESS_KEY_ID'), 'dummy')
+            for key in ('AWS_ENDPOINT_URL', 'OS_STORAGE_URL', 'ST_AUTH', 'AZURE_ENDPOINT_SUFFIX',
+                        'RCLONE_NO_CHECK_CERTIFICATE', 'RESTIC_AWS_ASSUME_ROLE_STS_ENDPOINT'):
+                self.assertNotIn(key, env)
 
     def test_cancellation_has_no_secret_or_destination_changes(self):
         p = self.directory / 'password'

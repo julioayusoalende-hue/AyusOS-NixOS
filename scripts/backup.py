@@ -31,6 +31,7 @@ SECRET_DIR = STATE / 'secrets'
 PASSWORD = SECRET_DIR / 'restic-password'
 TAG_FILE = SECRET_DIR / 'restic-managed-tag'
 REMOTE_BACKENDS = {'sftp', 's3', 'rest', 'azure', 'b2', 'gs', 'swift', 'rclone'}
+PROVIDER_ENV_PREFIXES = ('RESTIC_', 'AWS_', 'AZURE_', 'B2_', 'GOOGLE_', 'GS_', 'OS_', 'ST_', 'SWIFT_', 'RCLONE_')
 LOCAL_FS = {'ext4', 'btrfs', 'xfs'}
 ENV_NAMES = {'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN',
              'AWS_DEFAULT_REGION', 'AWS_REGION', 'B2_ACCOUNT_ID', 'B2_ACCOUNT_KEY',
@@ -226,16 +227,40 @@ def local_repository(config):
 
 
 def remote_uri(repo):
-    if not isinstance(repo, str) or '\n' in repo or '\0' in repo:
+    if not isinstance(repo, str) or any(c in repo for c in ('\n', '\r', '\0', '?', '#')):
         raise BackupError('Destino remoto no válido.')
     backend, sep, value = repo.partition(':')
     if not sep or backend not in REMOTE_BACKENDS or not value:
         raise BackupError('El destino remoto no pertenece a un tipo Restic admitido.')
-    if (('://' in value or value.startswith('//')) and urlsplit(value).password is not None):
-        raise BackupError('No pongas contraseñas en la URI del repositorio.')
-    if backend == 'sftp' and re.search(r'^[^/@]+:[^/@]+@', value):
-        raise BackupError('No pongas contraseñas en la URI del repositorio.')
+    if 'http://' in repo.lower() or (backend == 'rest' and not value.startswith('https://')):
+        raise BackupError('El destino debe usar HTTPS o SSH; no se admite HTTP sin cifrar.')
+    # Repository locations are public Nix configuration, never secret store.
+    # Reject all userinfo except a plain SSH username in the conventional
+    # sftp:user@host:/path shorthand. Query/fragment and URL userinfo could
+    # otherwise leak access tokens, even where no password is specified.
+    if '@' in repo and not re.fullmatch(r'sftp:[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+:/[^@]*', repo):
+        raise BackupError('No pongas credenciales en la URI del repositorio; usa el archivo privado.')
     return repo
+
+
+def secure_auth_url(value):
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme.lower() != 'https' or not parsed.hostname or parsed.username is not None
+                or parsed.password is not None or parsed.query or parsed.fragment):
+            raise ValueError('insecure auth URL')
+    except ValueError as error:
+        raise BackupError('La URL de autenticación remota debe ser HTTPS y no contener credenciales.') from error
+
+
+def check_auxiliary_transport(raw):
+    # These private files contain provider-specific settings. Refuse explicit
+    # plaintext endpoints and common opt-outs from TLS validation; remote
+    # provider behavior still requires separate deployment-specific testing.
+    text = raw.decode('utf-8').lower().replace('\\/', '/')
+    if ('http://' in text or re.search(
+            r'(?m)^\s*(?:no_check_certificate|disable_ssl|insecure_skip_verify|tls_skip_verify|skip_tls_verify)\s*=\s*(?:true|yes|1|on)\s*$', text)):
+        raise BackupError('El archivo de acceso contiene una opción de transporte insegura.')
 
 
 def parse_environment(raw):
@@ -255,9 +280,11 @@ def parse_environment(raw):
             raise BackupError('Formato de credenciales remoto no válido.')
         # Credential paths must themselves obey the private-file rule. Do not
         # allow arbitrary executable commands or Restic arguments from env files.
+        if key == 'OS_AUTH_URL':
+            secure_auth_url(tokens[0])
         if key in ('GOOGLE_APPLICATION_CREDENTIALS', 'RCLONE_CONFIG'):
-            with contextlib.closing(os.fdopen(open_secret(tokens[0]), 'rb')):
-                pass
+            with contextlib.closing(os.fdopen(open_secret(tokens[0]), 'rb')) as stream:
+                check_auxiliary_transport(stream.read(64 * 1024 + 1))
         result[key] = tokens[0]
     return result
 
@@ -305,7 +332,7 @@ def run_restic(repository, password_fd, repo_fd, args, environment=None, capture
     # Do not let service diagnostics expose paths, credentials or provider
     # responses to the status UI. Exceptions report only the stage and exit code.
     env = {key: value for key, value in os.environ.items()
-           if key not in ENV_NAMES and not key.startswith('RESTIC_')}
+           if key not in ENV_NAMES and not key.startswith(PROVIDER_ENV_PREFIXES)}
     env.update(environment or {})
     return subprocess.run(cmd, pass_fds=fds, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE if capture else subprocess.DEVNULL,

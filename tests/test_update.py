@@ -1,5 +1,6 @@
 import json
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -422,7 +423,7 @@ class RC2UpdateTests(unittest.TestCase):
         notice = json.loads(self.u.notice.read_bytes())
         self.assertEqual(self.u.notice.stat().st_mode & 0o777, 0o644)
         self.assertTrue(set(notice) <= {'status', 'checkedAt', 'sequence',
-                                         'rebootNeeded', 'rebootSequence', 'bootId'})
+                                         'rebootNeeded', 'rebootSequence', 'rebootTarget', 'bootId'})
         if self.boot_id.exists():
             self.assertEqual(notice['bootId'], self.boot_id.read_text().strip())
         else:
@@ -430,6 +431,10 @@ class RC2UpdateTests(unittest.TestCase):
         self.assertIs(type(notice['checkedAt']), int)
         self.assertIs(type(notice['rebootNeeded']), bool)
         self.assertEqual('rebootSequence' in notice, notice['rebootNeeded'])
+        self.assertEqual('rebootTarget' in notice, notice['rebootNeeded'])
+        if notice['rebootNeeded']:
+            self.assertEqual(notice['rebootTarget'], update.sha(os.fsencode(str(self.u.profile.resolve(strict=True)))))
+            self.assertNotIn(str(self.u.profile.resolve(strict=True)), self.u.notice.read_text())
         self.assertNotIn('commit', notice)
         self.assertNotIn('reason', notice)
         return notice
@@ -698,6 +703,23 @@ class RC2UpdateTests(unittest.TestCase):
         self.assertFalse(self.u.sequence.exists())
         self.u.booted.symlink_to(self.old)
         self.assert_original()
+
+    def test_reboot_target_is_exact_and_disappears_after_manual_profile_change(self):
+        notice = self.receive()
+        self.assertTrue(notice['rebootNeeded'])
+        self.assertEqual(notice['rebootTarget'], update.sha(os.fsencode(str(self.new.resolve()))))
+        manual = self.root / 'manual-next-boot'
+        manual.mkdir()
+        (self.root / 'system-3-link').symlink_to(manual)
+        self.select(3)
+        stale = json.loads(self.u.notice.read_bytes())
+        self.assertNotEqual(stale['rebootTarget'], update.sha(os.fsencode(str(self.u.profile.resolve()))))
+        self.u.refresh_notice()
+        current = self.read_notice()
+        self.assertFalse(current['rebootNeeded'])
+        self.assertNotIn('rebootTarget', current)
+        self.assertEqual(current['status'], 'error')
+        self.assertEqual(self.u.profile.resolve(), manual)
 
     def test_external_next_boot_selection_cannot_be_superseded(self):
         self.select(2)

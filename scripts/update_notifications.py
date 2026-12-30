@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,6 +37,7 @@ class Notice:
     reboot_needed: bool
     reboot_sequence: int | None
     boot_id: str
+    reboot_target: str | None
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class Seen:
     status: str | None = None
     sequence: int | None = None
     reboot_sequence: int | None = None
+    reboot_target: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,10 +53,15 @@ class Event:
     title: str
     body: str
     reboot_sequence: int | None = None
+    reboot_target: str | None = None
 
 
 def _positive_int(value):
     return type(value) is int and 0 < value <= 2**63 - 1
+
+
+def _target_digest(value):
+    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
 def _unique_object(pairs):
@@ -74,7 +82,7 @@ def parse_notice(data: bytes) -> Notice:
         raise ValueError("invalid size")
     obj = _json(data)
     required = {"status", "checkedAt", "rebootNeeded", "bootId"}
-    if type(obj) is not dict or not required <= obj.keys() or not obj.keys() <= required | {"sequence", "rebootSequence"}:
+    if type(obj) is not dict or not required <= obj.keys() or not obj.keys() <= required | {"sequence", "rebootSequence", "rebootTarget"}:
         raise ValueError("invalid schema")
     if type(obj["status"]) is not str or obj["status"] not in STATUSES:
         raise ValueError("invalid status")
@@ -83,11 +91,14 @@ def parse_notice(data: bytes) -> Notice:
     for key in ("sequence", "rebootSequence"):
         if key in obj and not _positive_int(obj[key]):
             raise ValueError("invalid sequence")
-    if obj["rebootNeeded"] != ("rebootSequence" in obj):
+    if (obj["rebootNeeded"] != ("rebootSequence" in obj)
+            or obj["rebootNeeded"] != ("rebootTarget" in obj)
+            or (obj["rebootNeeded"] and not _target_digest(obj["rebootTarget"]))):
         raise ValueError("missing/inconsistent reboot identity")
     if type(obj["bootId"]) is not str or str(uuid.UUID(obj["bootId"])) != obj["bootId"]:
         raise ValueError("invalid boot identity")
-    return Notice(obj["status"], obj["checkedAt"], obj.get("sequence"), obj["rebootNeeded"], obj.get("rebootSequence"), obj["bootId"])
+    return Notice(obj["status"], obj["checkedAt"], obj.get("sequence"), obj["rebootNeeded"],
+                  obj.get("rebootSequence"), obj["bootId"], obj.get("rebootTarget"))
 
 
 def _read_fd(fd, size_limit=MAX_BYTES):
@@ -139,11 +150,15 @@ def read_seen(path) -> Seen:
                 or info.st_mode & 0o077 or info.st_size > MAX_BYTES):
             return Seen()
         obj = _json(_read_fd(fd))
-        if (type(obj) is not dict or set(obj) != {"status", "sequence", "rebootSequence"}
+        if (type(obj) is not dict or set(obj) not in ({"status", "sequence", "rebootSequence"},
+                                                     {"status", "sequence", "rebootSequence", "rebootTarget"})
                 or (obj["status"] is not None and (type(obj["status"]) is not str or obj["status"] not in STATUSES))
-                or any(obj[key] is not None and not _positive_int(obj[key]) for key in ("sequence", "rebootSequence"))):
+                or any(obj[key] is not None and not _positive_int(obj[key]) for key in ("sequence", "rebootSequence"))
+                or (obj.get("rebootTarget") is not None and not _target_digest(obj["rebootTarget"]))):
             return Seen()
-        return Seen(obj["status"], obj["sequence"], obj["rebootSequence"])
+        # Older dedup state lacks a target digest. It cannot mark the new
+        # exact reboot identity as already delivered.
+        return Seen(obj["status"], obj["sequence"], obj["rebootSequence"], obj.get("rebootTarget"))
     except (OSError, ValueError, UnicodeError, RecursionError):
         return Seen()
     finally:
@@ -157,7 +172,8 @@ def save_seen(path, seen: Seen):
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
             temp = Path(handle.name)
-            json.dump({"status": seen.status, "sequence": seen.sequence, "rebootSequence": seen.reboot_sequence}, handle)
+            json.dump({"status": seen.status, "sequence": seen.sequence, "rebootSequence": seen.reboot_sequence,
+                       "rebootTarget": seen.reboot_target}, handle)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temp, path)
@@ -180,7 +196,7 @@ STATUS_MENU = "Puedes consultar el estado y solicitar el reinicio en el menú «
 
 def next_event(notice: Notice, seen: Seen) -> tuple[Event | None, Seen]:
     """Dedup independently by signed update event and prepared generation."""
-    new_reboot = notice.reboot_needed and seen.reboot_sequence != notice.reboot_sequence
+    new_reboot = notice.reboot_needed and (seen.reboot_sequence, seen.reboot_target) != (notice.reboot_sequence, notice.reboot_target)
     # Do not repeatedly announce an ongoing error, and don't disturb users
     # merely because an unapproved (pending) signed notice was renewed.
     new_status = notice.status != seen.status or (notice.status != "error" and notice.sequence != seen.sequence)
@@ -189,12 +205,13 @@ def next_event(notice: Notice, seen: Seen) -> tuple[Event | None, Seen]:
     if new_reboot:
         if notice.status != "prepared-for-boot":
             body += " Hay una generación anterior preparada para arrancar."
-        result = Event("Reinicio pendiente", body + " " + REBOOT_BODY, notice.reboot_sequence)
+        result = Event("Reinicio pendiente", body + " " + REBOOT_BODY, notice.reboot_sequence, notice.reboot_target)
     elif new_status and notice.status in {"available", "applied", "error"}:
         if notice.reboot_needed:
             body += " Sigue habiendo un reinicio pendiente; " + STATUS_MENU
         result = Event(title, body)
-    return result, Seen(notice.status, notice.sequence, notice.reboot_sequence if notice.reboot_needed else None)
+    return result, Seen(notice.status, notice.sequence, notice.reboot_sequence if notice.reboot_needed else None,
+                        notice.reboot_target if notice.reboot_needed else None)
 
 
 def _run_text(args):
@@ -238,11 +255,15 @@ def graphical_session(run=_run_text, uid=None, environ=None) -> Session:
     return Session(False, False)
 
 
-def generation_pending(profile=Path("/nix/var/nix/profiles/system"), booted=Path("/run/booted-system")) -> bool:
+def generation_pending(target, profile=Path("/nix/var/nix/profiles/system"), booted=Path("/run/booted-system")) -> bool:
     try:
         # Fail closed if NixOS is not ready or the prepared generation is
-        # already booted (e.g. previous status still exists just after restart).
-        return profile.resolve(strict=True) != booted.resolve(strict=True)
+        # already booted or has been replaced by a manually prepared profile.
+        if not _target_digest(target):
+            return False
+        prepared = profile.resolve(strict=True)
+        return (prepared != booted.resolve(strict=True)
+                and hashlib.sha256(os.fsencode(str(prepared))).hexdigest() == target)
     except (OSError, RuntimeError):
         return False
 
@@ -274,15 +295,16 @@ def ask_confirmation() -> bool:
         return False
 
 
-def reboot_request(expected: int, read=read_notice, session=graphical_session, prepared=generation_pending,
+def reboot_request(expected: int, expected_target: str, read=read_notice, session=graphical_session, prepared=generation_pending,
                    current_boot=notice_from_this_boot,
                    confirm=ask_confirmation, info=show_info, call=subprocess.run) -> bool:
     def still_valid():
         value = read()
         return bool(session().active and value is not None and current_boot(value) and value.reboot_needed
-                    and value.reboot_sequence == expected and prepared())
+                    and value.reboot_sequence == expected and value.reboot_target == expected_target
+                    and prepared(expected_target))
 
-    if not _positive_int(expected) or not still_valid():
+    if not _positive_int(expected) or not _target_digest(expected_target) or not still_valid():
         info("El reinicio ya no está pendiente o el estado ha cambiado. Consulta las actualizaciones de nuevo.")
         return False
     if not confirm():
@@ -357,17 +379,19 @@ class Transport:
         item = self.owners.get(ident)
         if signal == "NotificationClosed":
             self.owners.pop(ident, None)
-        elif item is not None and item[1] and value in {"reboot", "later"}:
-            seq, _ = self.owners.pop(ident)
+        elif item is not None and item[2] and value in {"reboot", "later"}:
+            seq, target, _ = self.owners.pop(ident)
             try:
                 self._call("CloseNotification", self.GLib.Variant("(u)", (ident,)))
             except self.GLib.Error:
                 pass
-            self.callback(seq, value)
+            self.callback(seq, target, value)
 
     def send(self, event: Event):
         supports_actions = False
         if event.reboot_sequence is not None:
+            if not _positive_int(event.reboot_sequence) or not _target_digest(event.reboot_target):
+                raise ValueError("invalid reboot event identity")
             try:
                 (caps,) = self._call("GetCapabilities", None, "(as)").unpack()
                 supports_actions = "actions" in caps
@@ -383,11 +407,11 @@ class Transport:
                                                        hints, 0 if event.reboot_sequence is not None else -1))
         (ident,) = self._call("Notify", args, "(u)").unpack()
         if event.reboot_sequence is not None:
-            self.owners[ident] = (event.reboot_sequence, supports_actions)
+            self.owners[ident] = (event.reboot_sequence, event.reboot_target, supports_actions)
 
-    def close_stale(self, reboot_sequence):
-        for ident, (seq, _) in list(self.owners.items()):
-            if seq != reboot_sequence:
+    def close_stale(self, reboot_identity):
+        for ident, (seq, target, _) in list(self.owners.items()):
+            if (seq, target) != reboot_identity:
                 self.owners.pop(ident, None)
                 try:
                     self._call("CloseNotification", self.GLib.Variant("(u)", (ident,)))
@@ -407,12 +431,12 @@ class Watcher:
         if notice is None or not self.current_boot(notice):
             self.transport.close_stale(None)
             return
-        if notice.reboot_needed and not self.prepared():
+        if notice.reboot_needed and not self.prepared(notice.reboot_target):
             # Stale boot status while recover service catches up. Do not mark
             # a reboot event seen or give the user an unnecessary restart.
             self.transport.close_stale(None)
             return
-        self.transport.close_stale(notice.reboot_sequence)
+        self.transport.close_stale((notice.reboot_sequence, notice.reboot_target) if notice.reboot_needed else None)
         event, updated = next_event(notice, self.seen)
         if event is not None:
             self.transport.send(event)  # Only mark delivered after D-Bus success.
@@ -432,14 +456,14 @@ def run_watch():
     loop = GLib.MainLoop()
     confirmation = None
 
-    def on_action(seq, action):
+    def on_action(seq, target, action):
         nonlocal confirmation
-        if action != "reboot" or not graphical_session().active:
+        if action != "reboot" or not _target_digest(target) or not graphical_session().active:
             return
         if confirmation is not None and confirmation.poll() is None:
             return
         try:
-            confirmation = subprocess.Popen([sys.executable, __file__, "--restart", str(seq)])
+            confirmation = subprocess.Popen([sys.executable, __file__, "--restart", str(seq), target])
         except OSError:
             pass
 
@@ -489,7 +513,7 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--watch", action="store_true")
     group.add_argument("--status", action="store_true")
-    group.add_argument("--restart", type=int, metavar="SEQUENCE")
+    group.add_argument("--restart", nargs=2, metavar=("SEQUENCE", "TARGET"))
     args = parser.parse_args()
     if (os.getuid() == 0 or Path("/etc/ayusos/live").exists()
             or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
@@ -506,14 +530,19 @@ def main():
         return
     notice = read_notice()
     if args.restart is not None:
-        expected = args.restart
-    elif notice is not None and notice_from_this_boot(notice) and notice.reboot_needed and generation_pending():
-        expected = notice.reboot_sequence
+        try:
+            expected = int(args.restart[0])
+            expected_target = args.restart[1]
+        except ValueError:
+            return
+    elif (notice is not None and notice_from_this_boot(notice) and notice.reboot_needed
+          and generation_pending(notice.reboot_target)):
+        expected, expected_target = notice.reboot_sequence, notice.reboot_target
     else:
         if notice is None or not notice_from_this_boot(notice):
             show_info("Todavía no hay un estado de actualización válido. AyusOS comprobará las actualizaciones en segundo plano.")
         elif notice.reboot_needed:
-            show_info("La generación preparada parece estar ya arrancada. Se actualizará el estado en la siguiente comprobación.")
+            show_info("La generación preparada ya no coincide con el perfil del sistema o ya está arrancada. No se ofrecerá el reinicio hasta una nueva comprobación.")
         else:
             title, body = MESSAGES[notice.status]
             show_info(title + "\n\n" + body)
@@ -521,7 +550,7 @@ def main():
     lock = acquire_lock("ayusos-update-reboot.lock")
     if lock is not None:
         try:
-            reboot_request(expected)
+            reboot_request(expected, expected_target)
         finally:
             os.close(lock)
 

@@ -4,6 +4,14 @@ let
   configured = cfg.repository != null;
   isLocal = configured && lib.hasPrefix "/" cfg.repository;
   isRemote = configured && builtins.match "(sftp|s3|rest|azure|b2|gs|swift|rclone):.+" cfg.repository != null;
+  safeRemoteURI = isRemote
+    && !(lib.hasInfix "?" cfg.repository) && !(lib.hasInfix "#" cfg.repository)
+    && !(lib.hasInfix "http://" (lib.toLower cfg.repository))
+    && (!(lib.hasPrefix "rest:" cfg.repository) || lib.hasPrefix "rest:https://" cfg.repository)
+    && !(lib.hasInfix "\n" cfg.repository) && !(lib.hasInfix "\r" cfg.repository)
+    && (!(lib.hasInfix "@" cfg.repository)
+      || builtins.match "sftp:[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+:/[^@]*" cfg.repository != null);
+  safeDestination = !configured || isLocal || safeRemoteURI;
   safeSecret = path: lib.hasPrefix "/" path && !(lib.hasPrefix "/nix/store/" path)
     && !(lib.hasPrefix "/home/" path) && !(lib.hasPrefix "/etc/nixos/" path);
   backend = pkgs.writeShellApplication {
@@ -14,7 +22,11 @@ let
   settings = {
     inherit (cfg) repository mountPoint filesystemUUID passwordFile environmentFile initialize pruneManaged;
   };
-  configurationId = builtins.hashString "sha256" (builtins.toJSON settings);
+  # Defend the serialization itself as well as the NixOS assertion: even
+  # evaluating a rejected configuration must not generate a store file with
+  # credentials from a remote URI.
+  configurationId = if safeDestination then builtins.hashString "sha256" (builtins.toJSON settings)
+    else throw "URI de copia no válida. Usa credenciales exclusivamente en el archivo privado.";
   configFile = pkgs.writeText "ayusos-backup-config.json" (builtins.toJSON (settings // { inherit configurationId; }));
   guide = pkgs.writeShellApplication {
     name = "ayusos-backup-guide";
@@ -81,8 +93,8 @@ in {
       }
       {
         assertion = !isRemote || (cfg.mountPoint == null && cfg.filesystemUUID == null
-          && builtins.match ".*://[^/]*:[^/]*@.*" cfg.repository == null);
-        message = "En repositorios remotos no especifiques montaje, UUID ni contraseña en la URI.";
+          && safeRemoteURI);
+        message = "En repositorios remotos usa HTTPS o SSH; no especifiques montaje, UUID, parámetros, fragmentos o credenciales en la URI (solo usuario SSH en sftp:usuario@servidor:/ruta).";
       }
       {
         assertion = safeSecret cfg.passwordFile && (cfg.environmentFile == null || safeSecret cfg.environmentFile);

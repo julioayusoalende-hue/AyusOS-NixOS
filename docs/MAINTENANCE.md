@@ -110,7 +110,10 @@ la comprobación con la política configurada. Consulta el registro con
 verificado en `verified-rc2.json` y la secuencia aplicada en `update-sequence-rc2`.
 El escritorio consulta exclusivamente el estado público y saneado `update-notice.json`,
 sin credenciales ni datos de configuración. La identidad pública de arranque evita
-que un aviso antiguo sugiera reiniciar tras una recuperación mediante GRUB.
+que un aviso antiguo sugiera reiniciar tras una recuperación mediante GRUB. La
+huella de la generación validada se vuelve a comprobar antes y después de
+confirmar el reinicio, para no arrancar una generación distinta preparada
+manualmente.
 No elimines el estado para resolver errores. Un registro transaccional RC1 existente
 no se interpreta ni borra desde RC2: debe reconciliarse con la herramienta RC1 antes
 de migrar. Tras restaurar el sistema de fábrica vuelve a aplicar

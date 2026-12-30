@@ -54,14 +54,29 @@
         python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
       in pkgs.writeShellApplication {
         name = "ayusos-notification-dbus-test";
-        runtimeInputs = [ pkgs.dbus ];
+        runtimeInputs = [ pkgs.dbus pkgs.coreutils ];
         text = ''
           work=$(mktemp -d)
-          trap 'rmdir -- "$work" 2>/dev/null || true' EXIT
+          config="$work/session.conf"
+          trap 'rm -f -- "$config"; rmdir -- "$work" 2>/dev/null || true' EXIT
           export XDG_RUNTIME_DIR="$work"
           export GI_TYPELIB_PATH="${nixpkgs.lib.makeSearchPath "lib/girepository-1.0" [ pkgs.glib.out pkgs.gobject-introspection ]}"
           export AYUSOS_TEST_ISOLATED_DBUS=1
-          dbus-run-session -- ${python}/bin/python3 ${self}/tests/test_update_notification_dbus.py
+          socket="ayusos-notification-test-$(basename -- "$work")-$$"
+          cat > "$config" <<CONF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:abstract=$socket</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <deny user="*"/><allow user="$(id -u)"/>
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/><allow own="*"/>
+  </policy>
+</busconfig>
+CONF
+          dbus-run-session --dbus-daemon=${pkgs.dbus}/bin/dbus-daemon --config-file="$config" -- ${python}/bin/python3 ${self}/tests/test_update_notification_dbus.py
         '';
       };
     };

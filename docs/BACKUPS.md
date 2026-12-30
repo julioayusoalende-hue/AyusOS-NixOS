@@ -178,7 +178,14 @@ Puedes especificar una URI Restic `sftp:`, `s3:`, `rest:`, `azure:`, `b2:`, `gs:
 `filesystemUUID`. La activación autoriza transferir las rutas indicadas a ese
 destino, cifradas por Restic. No hay proveedor configurado de antemano y no se
 han validado servicios remotos reales en esta candidata. Elige un repositorio
-privado, no incluyas contraseñas ni tokens en la URI, y deja `initialize` y
+privado, no incluyas contraseñas ni tokens en la URI. Se rechazan parámetros
+de consulta, fragmentos y credenciales en la URI; solo se admite el usuario SSH
+convencional `sftp:usuario@servidor:/ruta`. Usa un archivo privado para las
+credenciales de acceso. Usa HTTPS o SSH; se rechaza HTTP sin cifrar y la URL
+de autenticación Swift (`OS_AUTH_URL`) debe ser HTTPS. Los archivos auxiliares
+no pueden especificar endpoints HTTP explícitos ni desactivar la comprobación
+TLS. Los endpoints que el proveedor devuelve y la configuración avanzada del
+backend requieren validación propia. Deja `initialize` y
 `pruneManaged` desactivados salvo que autorices expresamente un repositorio propio.
 
 Para un proveedor que necesite variables de acceso, selecciona un archivo privado

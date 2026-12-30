@@ -13,6 +13,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import update_notifications as api
 
+TARGET = "a" * 64
+OTHER_TARGET = "b" * 64
+
 XML = """<node><interface name='org.freedesktop.Notifications'>
  <method name='GetCapabilities'><arg type='as' direction='out'/></method>
  <method name='Notify'>
@@ -96,7 +99,7 @@ class DbusTransportTest(unittest.TestCase):
         self.pipe = pipe
         self.assertEqual(self.recv(), ("ready",))
         self.events = []
-        self.transport = api.Transport(lambda seq, action: self.events.append((seq, action)))
+        self.transport = api.Transport(lambda seq, target, action: self.events.append((seq, target, action)))
 
     def recv(self):
         self.assertTrue(self.pipe.poll(5), "fake notification server did not respond")
@@ -115,7 +118,7 @@ class DbusTransportTest(unittest.TestCase):
         return False
 
     def send(self, sequence=42):
-        self.transport.send(api.Event("Reinicio pendiente", api.REBOOT_BODY, sequence))
+        self.transport.send(api.Event("Reinicio pendiente", api.REBOOT_BODY, sequence, TARGET))
         kind, ident, args = self.recv()
         self.assertEqual(kind, "notify")
         self.assertEqual(args[0], "AyusOS")
@@ -129,18 +132,18 @@ class DbusTransportTest(unittest.TestCase):
         ident, args = self.send()
         self.assertEqual(args[5], ["reboot", "Reiniciar ahora", "later", "Más tarde"])
         self.pipe.send(("action", ident, "reboot"))
-        self.assertTrue(self.wait_signal(lambda: self.events == [(42, "reboot")]))
+        self.assertTrue(self.wait_signal(lambda: self.events == [(42, TARGET, "reboot")]))
         self.assertEqual(self.recv(), ("close", ident))
         ident, _ = self.send(43)
         self.pipe.send(("dismiss", ident))
         self.assertTrue(self.wait_signal(lambda: ident not in self.transport.owners))
-        self.assertEqual(self.events, [(42, "reboot")])
+        self.assertEqual(self.events, [(42, TARGET, "reboot")])
         ident, _ = self.send(44)
         self.pipe.send(("action", ident, "later"))
-        self.assertTrue(self.wait_signal(lambda: self.events[-1] == (44, "later")))
+        self.assertTrue(self.wait_signal(lambda: self.events[-1] == (44, TARGET, "later")))
         self.assertEqual(self.recv(), ("close", ident))
         ident, _ = self.send(45)
-        self.transport.close_stale(46)
+        self.transport.close_stale((45, OTHER_TARGET))
         self.assertEqual(self.recv(), ("close", ident))
         self.assertNotIn(ident, self.transport.owners)
 

@@ -248,7 +248,13 @@ class Update:
         # may be an intentional GRUB rollback; never nag to retry the target.
         needed = bool(record and boot_id and boot_id == record['preparedBootId']
                       and profile == record['target'] and booted and booted != profile)
-        return dict(rebootNeeded=True, rebootSequence=record['sequence']) if needed else dict(rebootNeeded=False)
+        if needed:
+            # The notifier must verify this exact next-boot closure before
+            # offering restart and again immediately before requesting it.
+            # Expose only its SHA-256 identity, never the private store path.
+            return dict(rebootNeeded=True, rebootSequence=record['sequence'],
+                        rebootTarget=sha(os.fsencode(profile)))
+        return dict(rebootNeeded=False)
 
     def boot_fallback(self):
         record = self.prepared_record()
