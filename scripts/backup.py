@@ -167,29 +167,58 @@ def validate_mount_entry(entry, mount_point, uuid, source_entries):
 def check_repo_tree(repo_fd, expected_mount_id=None, uid=0):
     """Reject link/device/mount surprises before running Restic as root."""
     check_directory(repo_fd, uid)
+    expected = os.fstat(repo_fd)
     permitted = {'config', 'data', 'index', 'keys', 'locks', 'snapshots'}
-    top = set(os.listdir(repo_fd))
-    if top and ('config' not in top or not top.issubset(permitted)):
-        raise BackupError('La carpeta no está vacía ni es un repositorio Restic reconocible; no se modificará.')
-    expected_dev = os.fstat(repo_fd).st_dev
-    for current, dirs, files, fd in os.fwalk('.', dir_fd=repo_fd, follow_symlinks=False):
-        check_directory(fd, uid)
+    # Open a fresh directory description relative to the pinned fd, not its
+    # pathname and not a dup. Reusing the directory stream can yield stale
+    # EOF/cookies on Btrfs after an earlier scan or a repository update.
+    scan_fd = os.open('.', DIRECTORIES, dir_fd=repo_fd)
+    top = None
+
+    def scan_error(error):
+        raise BackupError('No se pudo revisar todo el repositorio; no se modificará.') from error
+
+    def verify_root(fd):
+        info = os.fstat(fd)
+        if (info.st_dev, info.st_ino) != (expected.st_dev, expected.st_ino):
+            raise BackupError('Cambió la identidad de la carpeta; no se modificará.')
         if expected_mount_id is not None and mount_id(fd) != expected_mount_id:
-            raise BackupError('Hay otro montaje dentro del repositorio; no se modificará.')
-        for name in dirs + files:
-            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            if (info.st_uid != uid or info.st_mode & 0o022 or info.st_dev != expected_dev
-                    or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
-                    or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
-                raise BackupError('El repositorio contiene enlaces, archivos especiales o permisos inseguros.')
-            if stat.S_ISDIR(info.st_mode):
-                child = os.open(name, DIRECTORIES, dir_fd=fd)
-                try:
-                    if expected_mount_id is not None and mount_id(child) != expected_mount_id:
-                        raise BackupError('Hay otro montaje dentro del repositorio; no se modificará.')
-                finally:
-                    os.close(child)
-    return not top
+            raise BackupError('Cambió la identidad del montaje; no se modificará.')
+
+    try:
+        verify_root(scan_fd)
+        # One traversal, with the top-level entries from the first yield.
+        # Errors must not silently skip an unreadable subtree.
+        for current, dirs, files, fd in os.fwalk('.', dir_fd=scan_fd,
+                                                  follow_symlinks=False, onerror=scan_error):
+            check_directory(fd, uid)
+            if expected_mount_id is not None and mount_id(fd) != expected_mount_id:
+                raise BackupError('Hay otro montaje dentro del repositorio; no se modificará.')
+            if top is None:
+                if current != '.':
+                    raise BackupError('No se pudo revisar la raíz del repositorio; no se modificará.')
+                verify_root(fd)
+                top = set(dirs + files)
+                if top and ('config' not in top or not top.issubset(permitted)):
+                    raise BackupError('La carpeta no está vacía ni es un repositorio Restic reconocible; no se modificará.')
+            for name in dirs + files:
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if (info.st_uid != uid or info.st_mode & 0o022 or info.st_dev != expected.st_dev
+                        or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+                        or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
+                    raise BackupError('El repositorio contiene enlaces, archivos especiales o permisos inseguros.')
+                if stat.S_ISDIR(info.st_mode):
+                    child = os.open(name, DIRECTORIES, dir_fd=fd)
+                    try:
+                        if expected_mount_id is not None and mount_id(child) != expected_mount_id:
+                            raise BackupError('Hay otro montaje dentro del repositorio; no se modificará.')
+                    finally:
+                        os.close(child)
+        if top is None:
+            raise BackupError('No se pudo revisar la raíz del repositorio; no se modificará.')
+        return not top
+    finally:
+        os.close(scan_fd)
 
 
 @contextlib.contextmanager

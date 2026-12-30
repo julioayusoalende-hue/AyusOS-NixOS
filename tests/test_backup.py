@@ -109,6 +109,45 @@ class BackupSafetyTests(unittest.TestCase):
         with self.assertRaises(backup.BackupError):
             backup.check_repo_tree(fd, uid=os.geteuid())
 
+    def test_repository_scan_rejects_missing_root_and_traversal_error(self):
+        repo = self.directory / 'repo'
+        repo.mkdir(0o700)
+        fd = os.open(repo, backup.DIRECTORIES)
+        self.addCleanup(os.close, fd)
+        with mock.patch.object(os, 'fwalk', return_value=iter(())):
+            with self.assertRaises(backup.BackupError):
+                backup.check_repo_tree(fd, uid=os.geteuid())
+
+        def error(*args, **kwargs):
+            kwargs['onerror'](PermissionError('unreadable test subtree'))
+
+        with mock.patch.object(os, 'fwalk', side_effect=error):
+            with self.assertRaises(backup.BackupError):
+                backup.check_repo_tree(fd, uid=os.geteuid())
+        self.assertTrue(backup.check_repo_tree(fd, uid=os.geteuid()))
+
+    def test_repository_scan_independent_of_previous_cursor_and_path(self):
+        repo = self.directory / 'repo'
+        repo.mkdir(0o700)
+        fd = os.open(repo, backup.DIRECTORIES)
+        self.addCleanup(os.close, fd)
+        # Exercise previous enumeration plus a pathname replacement:
+        # only the original pinned directory may be inspected.
+        self.assertEqual(os.listdir(fd), [])
+        self.assertEqual(len(list(os.fwalk('.', dir_fd=fd))), 1)
+        original = self.directory / 'original'
+        repo.rename(original)
+        repo.mkdir(0o700)
+        (original / 'unrelated').write_text('must be preserved')
+        with self.assertRaises(backup.BackupError):
+            backup.check_repo_tree(fd, uid=os.geteuid())
+        self.assertEqual((original / 'unrelated').read_text(), 'must be preserved')
+        self.assertEqual(list(repo.iterdir()), [])
+        (original / 'unrelated').unlink()
+        (original / 'config').write_text('test configuration')
+        self.assertFalse(backup.check_repo_tree(fd, uid=os.geteuid()))
+        self.assertFalse(backup.check_repo_tree(fd, uid=os.geteuid()))
+
     def test_remote_env_has_no_execution_or_local_path_escape(self):
         self.assertEqual(backup.parse_environment(b'AWS_ACCESS_KEY_ID="test value"\n'), {'AWS_ACCESS_KEY_ID': 'test value'})
         for raw in (b'PATH=/evil\n', b'LD_PRELOAD=/evil\n', b'RESTIC_PASSWORD_COMMAND=evil\n',
