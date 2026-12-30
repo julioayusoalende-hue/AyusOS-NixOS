@@ -1,83 +1,38 @@
-name: Validate and build AyusOS
+name: Validate exact RC3 DEVELOPMENT native clients (no ISO)
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC2 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc2 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/rc3-native-cf45fbd]
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
+  native:
     strategy:
       fail-fast: false
       matrix:
         desktop: [kde, xfce]
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: cf45fbd7d5fd1866b3ad5305d1de2a434b585fc6
+          persist-credentials: false
+      - name: Require exact candidate and isolated channel
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = cf45fbd7d5fd1866b3ad5305d1de2a434b585fc6
+          test "$(git rev-parse HEAD^{tree})" = 1332fbcc40df1e3f5fc990a63279ac7f5ff0258d
+          test "$(cat config/testing-channel.json)" = null
+          df -h .
+          test -c /dev/kvm
       - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
-        run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC2-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - name: Run private NixOS test VM with authenticated synthetic SMB server
+        run: nix build .#rc3-native-${{ matrix.desktop }} --print-build-logs
+      - name: Save synthetic test screenshots only
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
-          name: ayusos-RC2-TESTING-${{ matrix.desktop }}
-          path: artifacts/
-          retention-days: 14
-  verify-testing:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
-        run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC2-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc2
-          path: approval
-      - name: Verify signed RC2 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC2-TESTING
+          name: rc3-native-${{ matrix.desktop }}-cf45fbd
+          path: result/*.png
+          if-no-files-found: warn
+          retention-days: 7
