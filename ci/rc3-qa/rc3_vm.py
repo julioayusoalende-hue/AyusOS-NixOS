@@ -1,0 +1,929 @@
+#!/usr/bin/env python3
+"""Runner-only QMP lab for a real Calamares install. Never expose a host disk.
+
+This harness fails rather than clicking an unverified destructive confirmation.
+It is intentionally separate from release code and has no access to signing keys.
+"""
+from __future__ import annotations
+import argparse
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import time
+import unicodedata
+import uuid
+from dataclasses import dataclass
+from PIL import Image,ImageOps
+
+DESKTOPS = ('kde', 'xfce')
+USER = 'rc3test'
+PASSWORD = 'Rc3LabOnly4v7'
+DISK_PASSWORD = 'Rc3DiskOnly8w9'
+TOOLS_LABEL = 'RC3LAB'
+TOOLS_MOUNT = '/mnt/guest'
+
+
+def norm(text):
+    text = ''.join(c for c in unicodedata.normalize('NFKD', text.lower())
+                   if not unicodedata.combining(c))
+    return ' '.join(text.split())
+
+
+def digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+@dataclass
+class Hit:
+    text: str
+    x: int
+    y: int
+    w: int
+    h: int
+    @property
+    def center(self):
+        return self.x + self.w // 2, self.y + self.h // 2
+
+
+class QMP:
+    def __init__(self, path, timeout=30):
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.settimeout(timeout)
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                self.socket.connect(str(path))
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.2)
+        self.reader = self.socket.makefile('rb')
+        greeting = self._read()
+        if 'QMP' not in greeting:
+            raise RuntimeError('No QMP greeting')
+        self.counter = 0
+        self.cmd('qmp_capabilities')
+
+    def _read(self):
+        line = self.reader.readline()
+        if not line:
+            raise EOFError('QMP disconnected')
+        return json.loads(line)
+
+    def cmd(self, command, **args):
+        self.counter += 1
+        identifier = self.counter
+        self.socket.sendall((json.dumps(dict(execute=command, arguments=args, id=identifier))
+                             + '\n').encode())
+        while True:
+            response = self._read()
+            if response.get('id') != identifier:
+                continue
+            if 'error' in response:
+                raise RuntimeError(f'QMP {command}: {response["error"]}')
+            return response.get('return')
+
+    def hmp(self, command):
+        return self.cmd('human-monitor-command', **{'command-line': command})
+
+    def key(self, key, hold=35):
+        if not re.fullmatch(r'[a-zA-Z0-9_-]+', key):
+            raise ValueError(f'Invalid QMP key: {key!r}')
+        self.hmp(f'sendkey {key} {hold}')
+        time.sleep(.07)
+
+    def mouse(self, x, y, width, height, button='left', double=False):
+        if button not in ('left', 'right') or not (0 <= x < width and 0 <= y < height):
+            raise ValueError('Mouse target outside screen')
+        self.cmd('input-send-event', events=[
+            {'type':'abs','data':{'axis':'x','value':int(x*32767/max(1,width-1))}},
+            {'type':'abs','data':{'axis':'y','value':int(y*32767/max(1,height-1))}}])
+        time.sleep(.09)
+        for _ in range(2 if double else 1):
+            for state in (True, False):
+                self.cmd('input-send-event', events=[
+                    {'type':'btn','data':{'button':button,'down':state}}])
+                time.sleep(.08)
+
+    def close(self):
+        self.reader.close()
+        self.socket.close()
+
+
+# Physical QEMU keycodes, not Unicode clipboard. Spanish mapping from prior
+# synthetic guest test; installed console uses US unless loadkeys configured.
+US = {' ':'spc','/':'slash','-':'minus','_':'shift-minus','.':'dot',
+      ':':'shift-semicolon',',':'comma',';':'semicolon','=':'equal',
+      '+':'shift-equal','(':'shift-9',')':'shift-0','"':'shift-apostrophe',
+      "'":'apostrophe','!':'shift-1','?':'shift-slash','<':'shift-comma',
+      '>':'shift-dot','|':'shift-backslash','&':'shift-7','%':'shift-5',
+      '*':'shift-8','$':'shift-4','@':'shift-2','#':'shift-3',
+      '[':'bracket_left',']':'bracket_right','{':'shift-bracket_left',
+      '}':'shift-bracket_right','\\':'backslash','~':'shift-grave'}
+ES = dict(US, **{'/':'shift-7','-':'slash','_':'shift-slash',
+                 ':':'shift-dot',';':'shift-comma','=':'shift-0',
+                 '+':'bracket_right','(':'shift-8',')':'shift-9',
+                 '"':'shift-2',"'":'minus','?':'shift-minus',
+                 '<':'less','>':'shift-less','|':'alt_r-1','&':'shift-6',
+                 '*':'shift-bracket_right'})
+
+
+def keycodes(text, layout='es'):
+    mapping = ES if layout == 'es' else US if layout == 'us' else None
+    if mapping is None:
+        raise ValueError('Unknown keyboard layout')
+    for ch in text:
+        if ch in mapping:
+            yield mapping[ch]
+        elif 'a' <= ch <= 'z' or '0' <= ch <= '9':
+            yield ch
+        elif 'A' <= ch <= 'Z':
+            yield 'shift-' + ch.lower()
+        else:
+            raise ValueError(f'Unsupported synthetic input {ch!r}')
+
+
+class GuestCommandError(RuntimeError):
+    def __init__(self, code, output):
+        self.returncode, self.output = code, output
+        super().__init__(f'Guest command returned {code}: {output[-1800:]}')
+
+
+class Lab:
+    def __init__(self, iso, desktop, work, tools_iso, expected_sha=None, memory=4096,
+                 existing=False, allow_local_lab=False, layout='es'):
+        if desktop not in DESKTOPS:
+            raise ValueError('Unknown edition')
+        if not allow_local_lab and (os.environ.get('GITHUB_ACTIONS') != 'true'
+                or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
+            raise RuntimeError('Only a declared GitHub-hosted disposable runner may execute this harness')
+        if not os.access('/dev/kvm', os.R_OK | os.W_OK):
+            raise RuntimeError('KVM unavailable or inaccessible; no slow fallback')
+        self.desktop = desktop
+        self.iso = Path(iso).resolve(strict=True)
+        self.tools_iso = Path(tools_iso).resolve(strict=True)
+        if not self.iso.is_file() or not self.tools_iso.is_file():
+            raise ValueError('ISO paths must be regular files')
+        if self.iso.name != f'AyusOS-NixOS-RC3-TESTING-{desktop}.iso':
+            raise ValueError('Unexpected ISO name')
+        if self.iso == self.tools_iso:
+            raise ValueError('Tools ISO must not be installation medium')
+        self.iso_sha = digest(self.iso)
+        if expected_sha and self.iso_sha != expected_sha.lower():
+            raise ValueError('Wrong installation ISO SHA-256')
+        self.tools_sha = digest(self.tools_iso)
+        self.work = Path(work).absolute()
+        if len(str(self.work / 'qmp.sock').encode()) > 100:
+            raise ValueError('Work path too long for UNIX QMP socket')
+        if self.work.is_symlink() or self.work.resolve() != self.work:
+            raise ValueError('Workdir must be a non-symlink absolute path')
+        self.work.mkdir(mode=0o700, parents=True, exist_ok=existing)
+        self.evidence = self.work / 'evidence'
+        self.evidence.mkdir(exist_ok=True)
+        self.ident = self.work / 'lab.json'
+        identity = dict(desktop=desktop, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,
+                        mainSerial=f'ayusos-rc3-{desktop}-main',
+                        backupSerial=f'ayusos-rc3-{desktop}-bak', vmdisk='disposable')
+        if existing:
+            if json.loads(self.ident.read_text()) != identity:
+                raise ValueError('Existing workdir belongs to another lab')
+        else:
+            self.ident.write_text(json.dumps(identity,indent=2)+'\n')
+        self.main, self.backup = self.work / 'main.qcow2', self.work / 'other.qcow2'
+        for path, size in ((self.main,'64G'),(self.backup,'4G')):
+            if path.exists():
+                if not existing or path.is_symlink() or not path.is_file():
+                    raise ValueError('Refusing existing ambiguous VM disk')
+            else:
+                subprocess.run(['qemu-img','create','-f','qcow2',str(path),size],check=True)
+            data = json.loads(subprocess.check_output(['qemu-img','info','--output=json',str(path)]))
+            if data['format'] != 'qcow2' or 'backing-filename' in data:
+                raise ValueError('Disk is not a standalone disposable qcow2')
+        self.code, self.vars_template = self.find_ovmf()
+        self.vars = self.work / 'OVMF_VARS.fd'
+        if not self.vars.exists():
+            shutil.copyfile(self.vars_template,self.vars)
+        elif not existing or self.vars.is_symlink():
+            raise ValueError('Unexpected existing OVMF variable file')
+        self.memory = int(memory)
+        self.layout = layout
+        self.proc = None
+        self.qmp = None
+        self.mode = None
+        self.serial = None
+        self.root_tty = False
+        self.snap_no = 0
+        self.boot_no = 0
+        if not existing:
+            (self.evidence/'secondary-before.sha256').write_text(self.disk_sha(self.backup)+'\n')
+        print('RC3_LAB_IDENTITY',json.dumps(identity),flush=True)
+
+    @staticmethod
+    def find_ovmf():
+        # Ubuntu 24.04 runner uses 4 MiB split OVMF firmware. Non-secure-boot
+        # only; pair CODE/VARS exact same packaging.
+        pairs = [
+            ('/usr/share/OVMF/OVMF_CODE_4M.fd','/usr/share/OVMF/OVMF_VARS_4M.fd'),
+            ('/usr/share/OVMF/OVMF_CODE.fd','/usr/share/OVMF/OVMF_VARS.fd'),
+            ('/usr/share/edk2/x64/OVMF_CODE.4m.fd','/usr/share/edk2/x64/OVMF_VARS.4m.fd'),
+        ]
+        for c,v in pairs:
+            if Path(c).is_file() and Path(v).is_file():
+                return Path(c),Path(v)
+        raise FileNotFoundError('Matching OVMF CODE/VARS firmware pair not found')
+
+    def disk_sha(self,path):
+        if self.proc is not None and self.proc.poll() is None:
+            raise RuntimeError('Hash a logical guest disk only while VM stopped')
+        if path not in (self.main,self.backup):
+            raise ValueError('Disk outside declared lab')
+        raw = self.work / f'logical-{uuid.uuid4().hex}.raw'
+        try:
+            subprocess.run(['qemu-img','convert','-f','qcow2','-O','raw','-S','4096',
+                            str(path),str(raw)],check=True)
+            return digest(raw)
+        finally:
+            raw.unlink(missing_ok=True)
+
+    def verify_secondary(self, tag='after-install'):
+        result=self.disk_sha(self.backup)
+        (self.evidence/f'secondary-{tag}.sha256').write_text(result+'\n')
+        before=(self.evidence/'secondary-before.sha256').read_text().strip()
+        if result!=before:
+            raise AssertionError('Calamares modified the unrelated backup disk')
+        print('SECOND_DISK_BYTE_EXACT_PASS',result,flush=True)
+        return result
+
+    def start(self, mode='live', online=True, recovery=False, resume_uuid=None):
+        if mode not in ('live','installed') or (recovery or resume_uuid) and mode!='live':
+            raise ValueError('Invalid VM boot mode')
+        if self.proc is not None:
+            raise RuntimeError('Previous VM process not cleaned up')
+        if resume_uuid and not re.fullmatch(r'[a-fA-F0-9-]{36}',resume_uuid):
+            raise ValueError('Invalid synthetic Btrfs UUID')
+        self.mode = mode
+        self.root_tty = False
+        self.boot_no += 1
+        sock=self.work/'qmp.sock'
+        sock.unlink(missing_ok=True)
+        self.serial=self.evidence/f'{self.boot_no:02d}-{mode}-serial.log'
+        self.serial.touch()
+        qlog=open(self.evidence/f'{self.boot_no:02d}-{mode}-qemu.log','wb')
+        cmd=['qemu-system-x86_64','-S','-enable-kvm','-machine','q35',
+             '-cpu','host','-smp','2','-m',str(self.memory),
+             '-drive',f'if=pflash,format=raw,unit=0,readonly=on,file={self.code}',
+             '-drive',f'if=pflash,format=raw,unit=1,file={self.vars}',
+             '-drive',f'file={self.main},format=qcow2,if=none,id=main',
+             '-device',f'virtio-blk-pci,drive=main,serial=ayusos-rc3-{self.desktop}-main',
+             '-drive',f'file={self.backup},format=qcow2,if=none,id=backup',
+             '-device',f'virtio-blk-pci,drive=backup,serial=ayusos-rc3-{self.desktop}-bak',
+             '-netdev','user,id=net0',
+             '-device','virtio-net-pci,id=ethernet0,netdev=net0',
+             '-device','virtio-vga','-device','qemu-xhci','-device','usb-tablet',
+             '-display','none','-qmp',f'unix:{sock},server=on,wait=off',
+             '-serial',f'file:{self.serial}']
+        if mode=='live':
+            cmd += ['-drive',f'file={self.iso},media=cdrom,format=raw,readonly=on,if=ide,index=2',
+                    '-boot','order=d,menu=on']
+        else:
+            cmd += ['-boot','order=c,menu=on']
+        cmd += ['-drive',f'file={self.tools_iso},media=cdrom,format=raw,readonly=on,if=ide,index=3']
+        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)
+        qlog.close()
+        try:
+            self.qmp=QMP(sock)
+            self.set_network(online)
+            self.qmp.cmd('cont')
+            print(f'VM_BOOT mode={mode} online={online} recovery={recovery}',flush=True)
+            if recovery or resume_uuid:
+                flags=[]
+                if recovery: flags.append('ayusos.recovery=1')
+                if resume_uuid: flags.append('ayusos.resume='+resume_uuid)
+                self.edit_grub(' '.join(flags))
+        except BaseException:
+            self.stop(force=True)
+            raise
+        return self
+
+    def set_network(self, online):
+        self.qmp.cmd('set_link',name='ethernet0',up=bool(online))
+        print(f'GUEST_LINK_{"UP" if online else "DOWN"}',flush=True)
+
+    def stop(self, force=False):
+        if self.proc is None:
+            return
+        try:
+            if self.proc.poll() is None and not force:
+                try:
+                    self.qmp.cmd('system_powerdown')
+                    self.proc.wait(timeout=45)
+                except (TimeoutError, subprocess.TimeoutExpired, EOFError, OSError):
+                    raise RuntimeError('Guest did not shut down cleanly; explicitly call stop(force=True)')
+            if self.proc.poll() is None and force:
+                try:
+                    self.qmp.cmd('quit')
+                    self.proc.wait(timeout=10)
+                except Exception:
+                    self.proc.kill()
+                    self.proc.wait(timeout=10)
+        finally:
+            if self.proc.poll() is not None:
+                if self.qmp:
+                    self.qmp.close()
+                self.qmp=None
+                self.proc=None
+                self.root_tty=False
+                (self.work/'qmp.sock').unlink(missing_ok=True)
+
+    def powercut(self):
+        """Deliberate simulated power cut, only on VM after guest lab marker sync."""
+        if self.proc is None or self.proc.poll() is not None:
+            raise RuntimeError('VM not running')
+        self.proc.kill()
+        self.proc.wait(timeout=10)
+        self.stop(force=True)
+        print('DISPOSABLE_VM_POWER_CUT',flush=True)
+
+    def key(self,key):
+        self.qmp.key(key)
+
+    def type_text(self,text,layout=None):
+        for key in keycodes(text,layout or self.layout):
+            self.key(key)
+
+    def screen(self, tag=None):
+        ppm=self.work/'screen.ppm'
+        self.qmp.cmd('screendump',filename=str(ppm))
+        with Image.open(ppm) as image:
+            shot=image.convert('RGB')
+        if tag:
+            if not re.fullmatch('[a-zA-Z0-9_-]+',tag):
+                raise ValueError('Invalid evidence tag')
+            self.snap_no+=1
+            shot.save(self.evidence/f'{self.snap_no:03d}-{tag}.png')
+        return shot
+
+    def ocr(self, image=None, psm=11):
+        image=image if image is not None else self.screen()
+        path=self.work/'ocr.png'
+        image.save(path)
+        # Sparse UI text, in English/Spanish. Avoid requiring both language
+        # packs, but workflow provides them. Group text by OCR line.
+        result=subprocess.run(['tesseract',str(path),'stdout','-l','spa+eng',
+                               '--psm',str(psm),'tsv'],text=True,capture_output=True,check=True)
+        words={}
+        for d in csv.DictReader(io.StringIO(result.stdout),delimiter='\t'):
+            if d.get('level')!='5' or not d.get('text','').strip():
+                continue
+            try:
+                x,y,w,h=map(int,(d['left'],d['top'],d['width'],d['height']))
+                ident=tuple(d[k] for k in ('block_num','par_num','line_num'))
+                words.setdefault(ident,[]).append((d['text'],x,y,w,h))
+            except (KeyError,ValueError):
+                continue
+        hits=[]
+        for row in words.values():
+            row.sort(key=lambda i:i[1])
+            x=min(i[1] for i in row); y=min(i[2] for i in row)
+            endx=max(i[1]+i[3] for i in row); endy=max(i[2]+i[4] for i in row)
+            hits.append(Hit(' '.join(i[0] for i in row),x,y,endx-x,endy-y))
+            hits.extend(Hit(t,xx,yy,ww,hh) for t,xx,yy,ww,hh in row)
+        return hits
+
+    def fulltext(self, tag=None):
+        image=self.screen(tag)
+        # OCR only evidence of words actually rendered, not process names.
+        path=self.work/'ocr.png'; image.save(path)
+        result=subprocess.run(['tesseract',str(path),'stdout','-l','spa+eng',
+                               '--psm','11'],text=True,capture_output=True,check=True)
+        if tag:
+            (self.evidence/f'{self.snap_no:03d}-{tag}.txt').write_text(result.stdout)
+        return result.stdout
+
+    def find_text(self, pattern, image=None, region=None):
+        image=image if image is not None else self.screen()
+        hits=self.ocr(image)
+        w,h=image.size
+        matches=[]
+        for v in hits:
+            cx,cy=v.center
+            if region:
+                x1,y1,x2,y2=region
+                if not (x1*w<=cx<=x2*w and y1*h<=cy<=y2*h):
+                    continue
+            if re.search(pattern,norm(v.text),re.I):
+                matches.append(v)
+        if not matches and region:
+            # Small Qt buttons can be split by sparse OCR at native scale.
+            # Re-read only the caller's allowed region at 3x, then translate
+            # actual text hit coordinates back to the original screenshot.
+            x1,y1,x2,y2=region
+            left,top,right,bottom=map(int,(x1*w,y1*h,x2*w,y2*h))
+            crop=image.crop((left,top,right,bottom))
+            enlarged=crop.resize((crop.width*3,crop.height*3),Image.Resampling.LANCZOS)
+            for hit in self.ocr(enlarged,psm=11):
+                if re.search(pattern,norm(hit.text),re.I):
+                    matches.append(Hit(hit.text,left+hit.x//3,top+hit.y//3,
+                                       max(1,hit.w//3),max(1,hit.h//3)))
+        # Prefer narrow exact words and lower button over sidebar text.
+        return sorted(matches,key=lambda v:(v.w*v.h,-v.y))
+
+    def wait_text(self, pattern, timeout=90, region=None, tag=None):
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            image=self.screen()
+            candidates=self.find_text(pattern,image,region)
+            if candidates:
+                if tag:
+                    self.fulltext(tag)
+                return candidates[0]
+            text=norm(self.fulltext())
+            if not region and re.search(pattern,text,re.I):
+                # Full multiline text proves state but is not a click target.
+                if tag:
+                    self.fulltext(tag)
+                return Hit(text,0,0,0,0)
+            time.sleep(2)
+        text=self.fulltext(tag or 'timeout')
+        raise TimeoutError(f'OCR state {pattern!r} timed out: {text[-1600:]}')
+
+    def click(self,x,y,double=False):
+        w,h=self.screen().size
+        self.qmp.mouse(int(x),int(y),w,h,double=double)
+
+    def click_text(self,pattern,timeout=60,region=None,tag=None,double=False):
+        hit=self.wait_text(pattern,timeout,region,tag)
+        if not hit.w:
+            raise RuntimeError('Text observed but no click target')
+        self.click(*hit.center,double=double)
+        time.sleep(.35)
+        return hit
+
+    def edit_grub(self, flags):
+        # Catch the visible GRUB menu before auto-timeout. Only modify the
+        # disposable boot command line, never ISO bytes or stored defaults.
+        self.wait_text(r'ayusos|nixos',timeout=25)
+        self.key('e')
+        self.wait_text(r'linux|linuxefi',timeout=20,tag='grub-edit')
+        img=self.screen()
+        line=self.find_text(r'^linux(efi)?\b',img)
+        if not line:
+            raise RuntimeError('Cannot identify GRUB linux line; no blind cursor edits')
+        # GRUB editor keyboard has focus; move from top to the observed line
+        # by counting visible monospace rows, calibrated from OCR line y.
+        lines=[v for v in self.ocr(img) if v.x<.4*img.width and v.w>15]
+        # Prior lab had six rows: better use Home and Ctrl+A? Each Down
+        # targets one logical editor line; require explicit observed linux row.
+        # Tesseract groups wrapped visual rows. For unknown placement stop.
+        ordered=sorted(set(v.y for v in lines if v.y<=line[0].y+2))
+        logical=len([y for y in ordered if y<line[0].y-6])-1
+        # Known GRUB editor displays a short heading then first body line.
+        if not 0<=logical<=12:
+            raise RuntimeError('Unrecognized GRUB editor layout')
+        self.key('ctrl-home')
+        for _ in range(logical): self.key('down')
+        self.key('end')
+        self.type_text(' '+flags,layout='us')
+        edited=norm(self.fulltext('grub-flags'))
+        if not all(norm(flag) in edited for flag in flags.split()):
+            raise RuntimeError('GRUB flags not visibly verified')
+        self.key('ctrl-x')
+
+    def wait_serial(self, marker, timeout=180, start=0):
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            raw=self.serial.read_bytes()[start:]
+            if isinstance(marker,bytes):
+                if marker in raw:return raw.decode(errors='replace')
+            elif re.search(marker,raw.decode(errors='replace')):
+                return raw.decode(errors='replace')
+            if self.proc.poll() is not None:
+                raise RuntimeError('VM exited while awaiting serial evidence')
+            time.sleep(.5)
+        raise TimeoutError(f'No expected guest serial marker {marker!r}')
+
+    def enter_root_tty(self, installed=True, timeout=120):
+        if self.root_tty:return
+        self.key('ctrl-alt-f3')
+        time.sleep(2)
+        t=norm(self.fulltext('tty-before-login'))
+        if re.search(r'login|inicio de sesion',t):
+            self.type_text(USER if installed else 'nixos',layout='us');self.key('ret')
+            time.sleep(1)
+            if installed:
+                self.type_text(PASSWORD,layout='us');self.key('ret');time.sleep(2)
+        # For a previously authenticated root VT, avoid re-entering sudo.
+        if not re.search(r'root[@ ]',norm(self.fulltext())):
+            self.type_text('sudo -i',layout='us');self.key('ret');time.sleep(1)
+            if installed:
+                # Only type the synthetic password when guest asks.
+                prompt=norm(self.fulltext())
+                if re.search(r'password|contrasena',prompt):
+                    self.type_text(PASSWORD,layout='us');self.key('ret');time.sleep(1)
+        self.type_text('loadkeys us',layout='us');self.key('ret')
+        time.sleep(.5)
+        self.root_tty=True
+        try:
+            self.run_guest('test "$(id -u)" = 0; case "$(systemd-detect-virt)" in kvm|qemu) ;; *) exit 88;; esac; echo ROOT_IN_DISPOSABLE_GUEST',timeout=timeout,mount_tools=False)
+            self.run_guest('mkdir -p '+TOOLS_MOUNT+'; mountpoint -q '+TOOLS_MOUNT+' || mount -o ro -L '+TOOLS_LABEL+' '+TOOLS_MOUNT+'; findmnt -no OPTIONS '+TOOLS_MOUNT+" | grep -qw ro",timeout=60,mount_tools=False)
+        except BaseException:
+            self.root_tty=False
+            raise
+
+    def run_guest(self, command, timeout=180, marker=None, check=True, mount_tools=True):
+        """Run shell text as root in the verified guest tty; capture SERIAL output.
+
+        Caller must first enter_root_tty(). Commands are encoded, not copied via
+        host/guest shared directories. Never pass production data or secrets.
+        """
+        if not self.root_tty:
+            self.enter_root_tty(installed=self.mode=='installed')
+        if not isinstance(command,str) or len(command)>16000:
+            raise ValueError('Expected bounded synthetic command text')
+        token='RC3LAB_DONE_'+uuid.uuid4().hex
+        # Command is not executed on the host. A base64 alphabet reduces
+        # keyboard-layout ambiguity; exact exit status is captured in serial.
+        payload='set -euo pipefail\n'+command+'\n'
+        if mount_tools:
+            payload='mountpoint -q '+TOOLS_MOUNT+' || exit 89\n'+payload
+        encoded=base64.b64encode(payload.encode()).decode()
+        start=self.serial.stat().st_size
+        wire=f'printf %s {encoded} | base64 -d | bash >/dev/ttyS0 2>&1; echo {token}:$? >/dev/ttyS0'
+        self.type_text(wire,layout='us')
+        self.key('ret')
+        out=self.wait_serial(r'(?m)^'+token+r':\d+\r?$',timeout,start)
+        match=re.search(r'(?m)^'+token+r':(\d+)\r?$',out)
+        code=int(match.group(1))
+        self.last_guest_rc=code
+        output=out[:match.start()].replace('\r','')
+        self.last_guest_output=output
+        print(output,flush=True)
+        if check and (code!=0 or marker and marker not in output):
+            raise GuestCommandError(code,output)
+        return output
+
+    def gui(self):
+        if not self.root_tty:
+            return
+        result=self.run_guest('for s in $(loginctl --no-legend list-sessions | tr -s " " | sed -E "s/^ //" | cut -d" " -f1); do t=$(loginctl show-session "$s" -p Type --value); case "$t" in x11|wayland) echo RC3GUIVT=$(loginctl show-session "$s" -p VTNr --value);; esac; done',timeout=30,mount_tools=False)
+        vt=re.search(r'RC3GUIVT=(\d+)',result)
+        if not vt or not 1<=int(vt.group(1))<=12:
+            raise RuntimeError('No actual graphical session observed')
+        self.key('ctrl-alt-f'+vt.group(1))
+        time.sleep(2)
+        self.root_tty=False
+        self.fulltext('gui-return')
+
+    def launch_gui(self, command):
+        self.gui()
+        self.key('alt-f2');time.sleep(1)
+        self.type_text(command,layout=self.layout)
+        self.key('ret');time.sleep(2)
+
+    def close_gui_window(self):
+        self.key('alt-f4');time.sleep(1)
+
+    def shutdown_guest(self, timeout=90):
+        self.enter_root_tty(installed=self.mode=='installed')
+        self.type_text('sync; systemctl poweroff',layout='us');self.key('ret')
+        self.proc.wait(timeout=timeout)
+        self.stop(force=True)
+
+
+class Calamares:
+    """OCR-driven UI automation; stop at any unrecognized/unsafe screen.
+
+    Optional normalized field anchors permit adjusting a UI layout after a failed
+    evidence capture. Destructive disk/summary checks are never overridable.
+    """
+    def __init__(self,lab,anchors=None):
+        self.lab=lab
+        self.anchors=anchors or {}
+
+    def screenshot(self, tag):
+        return norm(self.lab.fulltext(tag))
+
+    def next(self, tag):
+        self.lab.click_text(r'^(siguiente|next)(\s*[>»])?$',timeout=45,
+                            region=(.38,.55,1,1),tag=tag)
+
+    def anchor(self,name):
+        pair=self.anchors.get(name)
+        if pair:
+            if len(pair)!=2 or not all(0<=v<=1 for v in pair):
+                raise ValueError(f'Bad normalized anchor: {name}')
+            w,h=self.lab.screen().size
+            return int(w*pair[0]),int(h*pair[1])
+        return None
+
+    def text_entry(self,name,label,value,verify=None):
+        """Locate label and try normal Qt field placement; verify visible input."""
+        lab=self.lab
+        anchor=self.anchor(name)
+        img=lab.screen()
+        if anchor:
+            candidates=[anchor]
+        else:
+            labels=lab.find_text(label,img,region=(.2,.1,.98,.85))
+            if not labels:
+                raise RuntimeError(f'No input label for {name}; see evidence for anchor')
+            hit=max(labels,key=lambda x:x.w)
+            # Calamares uses label above/beside text box depending on theme.
+            candidates=[(min(img.width-30,hit.x+max(80,hit.w//2)),min(img.height-70,hit.y+hit.h+18)),
+                        (min(img.width-30,hit.x+hit.w+100),hit.center[1])]
+        for (x,y) in candidates:
+            lab.click(x,y)
+            lab.key('ctrl-a')
+            lab.type_text(value)
+            time.sleep(.5)
+            if verify is None or re.search(verify,norm(lab.fulltext())):
+                return
+        raise RuntimeError(f'Input {name} not verified, no further click')
+
+    def install(self):
+        lab=self.lab
+        # Desktop boots from exact read-only ISO. The official live launcher
+        # may already be visible or installer may autostart; use actual app.
+        lab.wait_text(r'instalar|install|bienvenid[ao]|welcome',timeout=200)
+        time.sleep(8)
+        text=norm(lab.fulltext('live-desktop'))
+        if not re.search(r'bienvenid[ao]|welcome',text):
+            launch=lab.find_text(r'instalar (ayusos|nixos)|install (ayusos|nixos)',region=(0,0,1,.92))
+            if launch:
+                lab.click(*launch[0].center,double=True)
+            else:
+                lab.launch_gui('sudo -E calamares')
+        lab.wait_text(r'bienvenid[ao]|welcome',timeout=120,tag='calamares-welcome')
+        # Maximize active installer only after observing welcome page.
+        lab.key('alt-f10');time.sleep(1)
+        self.next('welcome-to-locale')
+        lab.wait_text(r'huso horario|zona horaria|time zone',tag='locale',timeout=45)
+        self.next('locale-to-keyboard')
+        lab.wait_text(r'tipo de teclad|keyboard model|keyboard layout|modelo del teclado',tag='keyboard',timeout=45)
+        # Online lab geolocation selected English (US) on the actual V4
+        # installer. Deliberately test the shown keyboard instead of assuming
+        # Spanish punctuation after installation; alphanumeric passwords work
+        # identically. The locale is Spanish in the observed location page.
+        keyboard=self.screenshot('keyboard-selected')
+        if re.search(r'english \(us\)',keyboard):
+            lab.layout='us'
+        self.next('keyboard-to-users')
+        lab.wait_text(r'como te llamas|who are you',tag='users-page',timeout=45,
+                      region=(.125,.025,.98,.85))
+        # Actual RC3 Calamares users page: full name, username, two
+        # passwords and the administrator-password checkbox. There is NO
+        # hostname input. Click the exact placeholder in the visible field.
+        label=lab.wait_text(r'como te llamas|who are you',region=(.125,.025,.85,.35))
+        if not label.w: raise RuntimeError('No verified synthetic name label')
+        lab.click(label.center[0],label.y+label.h+17)
+        lab.key('ctrl-a');lab.type_text('RC3 Test')
+        lab.key('tab');time.sleep(.4);lab.key('ctrl-a');lab.type_text(USER)
+        password_label=lab.wait_text(r'elige una contrasena para proteger tu cuenta|choose a password to protect your account',timeout=30,region=(.125,.04,.98,.7))
+        if not password_label.w: raise RuntimeError('No verified account password controls')
+        # Both horizontally adjacent 200px fields sit immediately below this
+        # exact label, as observed in the real 1280x800 Calamares screenshot.
+        # Enter slowly and explicitly clear both, with one bounded retry if
+        # a loaded guest drops QMP key events. Never bypass Qt validation.
+        def fill_passwords():
+            for offset in (50,255):
+                lab.click(password_label.x+offset,password_label.y+password_label.h+17)
+                time.sleep(.5);lab.key('ctrl-a');time.sleep(.2);lab.key('backspace')
+                for code in keycodes(PASSWORD,lab.layout):
+                    lab.qmp.key(code,hold=65);time.sleep(.17)
+                time.sleep(.5)
+        fill_passwords()
+        lab.click_text(r'utilizar la misma contrase.a para la cuenta de administrador|use the same password for the administrator',region=(.125,.04,.98,.80))
+        user_page=self.screenshot('users-populated')
+        if re.search(r'no coinciden|do not match|demasiado corta|too short',user_page):
+            fill_passwords()
+            user_page=self.screenshot('users-populated-retry')
+        if not lab.find_text(r'^rc3\s+test$',region=(.125,.025,.85,.35)) or not lab.find_text(r'^rc3test$',region=(.125,.04,.85,.44)):
+            raise RuntimeError('Synthetic full name and username not visibly established')
+        if re.search(r'contrasena es demasiado corta|no coinciden|password is too short|passwords do not match|nombres de usuario empiezan',user_page):
+            raise RuntimeError('Synthetic account validation did not pass')
+        self.next('users-to-edition')
+        edition_text=r'kde plasma' if lab.desktop=='kde' else r'xfce'
+        # The edition list has both the sidebar and card text; only card area.
+        lab.wait_text(r'kde plasma|xfce',tag='edition-page',timeout=45)
+        a=self.anchor('edition')
+        if a: lab.click(*a)
+        else:
+            # The actual list is on the left of the preview, not a card.
+            # Xfce maximized list starts x177/y33; KDE centered x327/y117.
+            lab.click_text(edition_text,region=(.135,.025,.40,.25))
+        lab.wait_text(r'dolphin' if lab.desktop=='kde' else r'thunar',
+                      tag='edition-selected',timeout=30)
+        self.next('edition-to-partition')
+        lab.wait_text(r'particiones|partition|borrar (el )?disco|erase disk',tag='partition-page',timeout=60)
+        # First disk (64 GiB) only; backup disk never selected. Unique vda
+        # or size, not "QEMU HDD" ambiguous label.
+        page=self.screenshot('partition-device')
+        if not re.search(r'/dev/vda\b|\bvda\b|64[.,]?0*\s*(gib|gb)',page):
+            # Select exact device through visible combo only if needed.
+            lab.click_text(r'dispositivo de almacenamiento|storage device|/dev/vdb',region=(.15,.04,.99,.45))
+            lab.click_text(r'/dev/vda\b|\bvda\b|64[.,]?0*\s*(gib|gb)',region=(.15,.02,.99,.65))
+        page=self.screenshot('partition-vda')
+        if not re.search(r'/dev/vda\b|\bvda\b|64[.,]?0*\s*(gib|gb)',page):
+            raise RuntimeError('Cannot identify the 64 GiB vda target')
+        if re.search(r'/dev/vdb\b',page) and not re.search(r'/dev/vda\b',page):
+            raise RuntimeError('Backup disk selected; refusing erase')
+        erase=lab.wait_text(r'borrar (el )?disco|erase disk',region=(.125,.04,.95,.8))
+        if not erase.w: raise RuntimeError('No verified erase-radio label')
+        # Actual KDE screenshot shows the radio 80 pixels left of its label.
+        # This only chooses a mode on the already identified disposable vda;
+        # the summary check and separate final confirmation still must pass.
+        img=lab.screen()
+        if img.size==(1280,800):
+            lab.click(334,179) if lab.desktop=='kde' else lab.click(183,86)
+        else:
+            raise RuntimeError('Unexpected partition screen geometry; refusing unverified radio click')
+        page=self.screenshot('partition-erase')
+        if 'btrfs' not in page:
+            # Actual selected-radio screenshot has Btrfs in tiny gray text
+            # beneath the root partition legend. Read narrow strips at 4x
+            # with contrast correction, then require the independent full
+            # summary to name Btrfs before any install action.
+            img=lab.screen('partition-filesystem-legend')
+            w,h=img.size
+            found=False
+            for top in (.80,.84,.86,.88,.90):
+                crop=img.crop((int(.125*w),int(top*h),int(.85*w),int((top+.045)*h)))
+                crop=ImageOps.autocontrast(crop.convert('L').resize((crop.width*4,crop.height*4),Image.Resampling.LANCZOS),cutoff=1)
+                if any('btrfs' in norm(hit.text) for hit in lab.ocr(crop,psm=6)):
+                    found=True;break
+            if not found:
+                print('Low-contrast filesystem legend not OCR-readable; final summary must explicitly confirm Btrfs before installation',flush=True)
+        cipher=lab.wait_text(r'cifrar (el )?sistema|encrypt (the )?system|cifrar disco|encrypt disk',
+                             timeout=30,region=(.125,.10,.98,.93))
+        if not cipher.w: raise RuntimeError('No verified encryption checkbox label')
+        lab.click(cipher.x-12,cipher.center[1])
+        time.sleep(1)
+        img=lab.screen('encryption-fields')
+        # Real KDE screenshot: checkbox checked, gray placeholder labels
+        # on adjacent fields. OCR their narrow row in 4x contrast, with
+        # translated coordinates, before entering any synthetic credential.
+        left=max(0,cipher.x+cipher.w+4)
+        top=max(0,cipher.center[1]-18)
+        right=img.width-50;bottom=min(img.height,cipher.center[1]+18)
+        crop=img.crop((left,top,right,bottom)).convert('L')
+        crop=ImageOps.autocontrast(crop.resize((crop.width*4,crop.height*4),Image.Resampling.LANCZOS),cutoff=1)
+        hits=lab.ocr(crop,psm=6)
+        line=' '.join(norm(hit.text) for hit in hits)
+        if not re.search(r'(contrasena|passphrase|password).*cifrado|encryption.*(password|passphrase)',line):
+            raise RuntimeError('Encryption field labels not verified in actual contrast OCR')
+        first=[h for h in hits if re.fullmatch(r'contrasena|passphrase|password',norm(h.text))]
+        second=[h for h in hits if re.fullmatch(r'confirmar|confirm',norm(h.text))]
+        if not first or not second: raise RuntimeError('Both encryption field positions not verified')
+        positions=[(left+min(first,key=lambda x:x.x).center[0]//4,cipher.center[1]),
+                   (left+min(second,key=lambda x:x.x).center[0]//4,cipher.center[1])]
+        for x,y in positions:
+            lab.click(x,y);time.sleep(.4);lab.key('ctrl-a');time.sleep(.2)
+            for code in keycodes(DISK_PASSWORD,lab.layout):
+                lab.qmp.key(code,hold=65);time.sleep(.17)
+            time.sleep(.5)
+        encrypted=self.screenshot('partition-encrypted')
+        if re.search(r'no coinciden|do not match|passwords do not match|demasiado corta|too short',encrypted):
+            raise RuntimeError('Encryption confirmation rejected')
+        self.next('partition-to-summary')
+        # The last confirmation is always OCR-gated: exact disposable target,
+        # explicit Btrfs and encryption, no backup-device references.
+        lab.wait_text(r'resumen|summary',tag='summary',timeout=45)
+        summary=self.screenshot('summary-audit')
+        # OCR may spell disk as /dev/vda2, so permit partition digits.
+        if not re.search(r'\bvda(?:1|2)?\b',summary):
+            raise RuntimeError('Summary lacks explicit vda; refusing install')
+        if re.search(r'\bvdb\d*\b',summary):
+            raise RuntimeError('Summary mentions backup disk; refusing install')
+        # Exact public RC2 screenshot confirms this Calamares summary does
+        # not repeat the encryption checkbox or edition card. Those controls
+        # were explicitly selected and captured on preceding pages; actual
+        # LUKS2 and desktop are independently required after boot.
+        if 'btrfs' not in summary:
+            raise RuntimeError('Summary lacks Btrfs; refusing install')
+        lab.click_text(r'^(instalar|install)$',region=(.35,.55,1,1))
+        time.sleep(1)
+        img=lab.screen('install-confirmation')
+        if img.size!=(1280,800):
+            raise RuntimeError('Unexpected final modal geometry; no install confirmation')
+        # Actual verified modal from exact KDE ISO: separate dialog title
+        # and irreversible warning, plus two tiny buttons. Sparse whole
+        # screen OCR misses these, but the exact crops at 4x read both.
+        title=img.crop((379,267,881,367)).convert('L')
+        title=ImageOps.autocontrast(title.resize((title.width*4,title.height*4),Image.Resampling.LANCZOS),cutoff=1)
+        words=' '.join(norm(hit.text) for hit in lab.ocr(title,psm=6))
+        if not re.search(r'instalador ayusos esta a punto de hacer cambios en el disco|installer is about to make changes',words) or not re.search(r'no se podran deshacer|cannot be undone',words):
+            raise RuntimeError('Final confirmation/warning not recognized; no install')
+        buttons=img.crop((653,367,872,400)).convert('L')
+        buttons=ImageOps.autocontrast(buttons.resize((buttons.width*4,buttons.height*4),Image.Resampling.LANCZOS),cutoff=1)
+        words=' '.join(norm(hit.text) for hit in lab.ocr(buttons,psm=6))
+        if not re.search(r'instalar ahora|install now',words) or not re.search(r'regresar|go back',words):
+            raise RuntimeError('Final distinct Install now and Back not recognized; no install')
+        lab.click(716,383)
+        print('CALAMARES_CONFIRMED_VDA_LUKS_BTRFS',flush=True)
+
+    def wait_finished(self,timeout=4200):
+        end=time.monotonic()+timeout
+        last_save=0
+        while time.monotonic()<end:
+            text=norm(self.lab.fulltext())
+            if re.search(r'la instalacion ha fallado|installation failed|no se pudo instalar|error durante la instalacion',text):
+                self.screenshot('install-error')
+                raise RuntimeError('Calamares failure: '+text[-1800:])
+            if re.search(r'hemos terminado|ahora ayusos.*esta instalado|todo listo|all done|instalacion (completa|finalizada|terminada)|installation complete',text):
+                self.screenshot('install-finished')
+                return
+            if time.monotonic()-last_save>90:
+                self.screenshot('install-progress')
+                last_save=time.monotonic()
+            time.sleep(10)
+        self.screenshot('install-timeout')
+        raise TimeoutError('Calamares did not finish in bound')
+
+    def unlock_and_login(self):
+        lab=self.lab
+        # Initrd often US layout independently of the Spanish GUI. The
+        # previous lab intentionally used --us for unlock.
+        lab.wait_text(r'please enter passphrase|enter passphrase|introduzca.*contrasena|frase de paso|unlock disk|desbloquear disco',timeout=150,tag='luks-prompt')
+        lab.type_text(DISK_PASSWORD,layout='us');lab.key('ret')
+        time.sleep(12)
+        screen=norm(lab.fulltext())
+        if re.search(r'wrong passphrase|no key available|incorrect|try again',screen):
+            # At most one deliberate retry for keymap difference, only on VM.
+            lab.type_text(DISK_PASSWORD,layout='es');lab.key('ret')
+        lab.wait_text(r'rc3test|rc3 test|password|contrasena|iniciar sesion|login',
+                      timeout=180,tag='installed-login')
+        # Login screen with the synthetic user chosen by Calamares. Do not
+        # use auto-login or edit config. QMP records no password screenshots.
+        screen=norm(lab.fulltext())
+        if not re.search(r'rc3test|rc3 test',screen):
+            anchor=self.anchor('login_user')
+            if anchor:
+                lab.click(*anchor)
+            else:
+                # Name field is typically first focused item on display mgr.
+                lab.type_text(USER)
+                lab.key('tab')
+        else:
+            hits=lab.find_text(r'contrasena|password',region=(.1,.1,.95,.9))
+            if hits:
+                lab.click(*hits[0].center)
+            elif self.anchor('login_password'):
+                lab.click(*self.anchor('login_password'))
+        lab.type_text(PASSWORD)
+        lab.key('ret')
+        time.sleep(12)
+        self.screenshot('installed-desktop')
+        # An actual GUI process/loginctl audit via root guest TTY below is
+        # required; this screenshot by itself is not a successful login gate.
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--iso',required=True)
+    parser.add_argument('--sha256',required=True)
+    parser.add_argument('--tools-iso',required=True)
+    parser.add_argument('--desktop',choices=DESKTOPS,required=True)
+    parser.add_argument('--work',required=True)
+    parser.add_argument('--memory',type=int,default=4096)
+    parser.add_argument('--layout-json')
+    parser.add_argument('--layout',choices=('us','es'),default='es')
+    parser.add_argument('--allow-local-lab',action='store_true')
+    args=parser.parse_args()
+    anchors=json.loads(Path(args.layout_json).read_text()) if args.layout_json else {}
+    lab=Lab(args.iso,args.desktop,args.work,args.tools_iso,args.sha256,
+            args.memory,allow_local_lab=args.allow_local_lab,layout=args.layout)
+    ui=Calamares(lab,anchors)
+    try:
+        lab.start('live',online=True)
+        ui.install()
+        ui.wait_finished()
+        lab.shutdown_guest()
+        lab.verify_secondary()
+        lab.start('installed',online=False)
+        ui.unlock_and_login()
+        lab.enter_root_tty(installed=True)
+        lab.run_guest(f'bash {TOOLS_MOUNT}/guest-validate.sh {args.desktop}',timeout=300,
+                      marker='RC3_INSTALLED_OFFLINE_CORE_PASS')
+        print('RC3_INSTALL_AND_OFFLINE_CORE_PASS',lab.iso_sha,flush=True)
+        lab.shutdown_guest()
+    except BaseException:
+        if lab.qmp:
+            try:lab.fulltext('failure-last-screen')
+            except Exception:pass
+        raise
+    finally:
+        if lab.proc:lab.stop(force=True)
+
+
+if __name__=='__main__':
+    main()
