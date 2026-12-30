@@ -48,12 +48,28 @@
       branding = import ./packages/branding.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
       iso-kde = self.nixosConfigurations.ayusos-kde.config.system.build.isoImage;
       iso-xfce = self.nixosConfigurations.ayusos-xfce.config.system.build.isoImage;
+      # Real notification transport test runs under a fresh, private D-Bus
+      # outside the package builder's sandbox, never on a user's session bus.
+      notification-dbus-test = let
+        python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+      in pkgs.writeShellApplication {
+        name = "ayusos-notification-dbus-test";
+        runtimeInputs = [ pkgs.dbus ];
+        text = ''
+          work=$(mktemp -d)
+          trap 'rmdir -- "$work" 2>/dev/null || true' EXIT
+          export XDG_RUNTIME_DIR="$work"
+          export GI_TYPELIB_PATH="${nixpkgs.lib.makeSearchPath "lib/girepository-1.0" [ pkgs.glib.out pkgs.gobject-introspection ]}"
+          export AYUSOS_TEST_ISOLATED_DBUS=1
+          dbus-run-session -- ${python}/bin/python3 ${self}/tests/test_update_notification_dbus.py
+        '';
+      };
     };
     checks.x86_64-linux = {
       factory-tools = (import ./packages/factory-tools.nix { inherit pkgs; }).gui;
       calamares = self.nixosConfigurations.ayusos-kde.pkgs.calamares-nixos-extensions;
       installer = let python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]); in
-        pkgs.runCommand "ayusos-installer-tests" { nativeBuildInputs = [ python pkgs.openssl pkgs.kdePackages.kconfig ]; } ''
+        pkgs.runCommand "ayusos-installer-tests" { nativeBuildInputs = [ python pkgs.openssl pkgs.kdePackages.kconfig pkgs.restic pkgs.util-linux ]; } ''
           cp -r ${self} source
           chmod -R u+w source
           export AYUSOS_UPSTREAM_BACKEND=${pkgs.calamares-nixos-extensions.src}/modules/nixos/main.py
@@ -66,6 +82,10 @@
           AYUSOS_REQUIRE_NATIVE_KCONFIG=1 python source/tests/test_dolphin_defaults.py
           python source/tests/test_factory_reset.py
           python source/tests/test_update.py
+          python source/tests/test_rc2_evidence.py
+          python source/tests/test_update_notifications.py
+          AYUSOS_REQUIRE_NATIVE_RESTIC=1 python source/tests/test_backup.py
+          python source/tests/test_backup_notice.py
           touch $out
         '';
       update-tool = let
@@ -119,6 +139,20 @@
           names = map nixpkgs.lib.getName cfg.environment.systemPackages;
         in
           assert cfg.systemd.timers.ayusos-bazaar.enable;
+          assert cfg.ayusos.maintenance.autoApply;
+          assert (builtins.fromJSON cfg.environment.etc."ayusos/testing-channel.json".text).channel == "RC2-TESTING";
+          assert (builtins.fromJSON cfg.environment.etc."ayusos/testing-channel.json".text).autoApply;
+          assert cfg.systemd.timers.ayusos-update.timerConfig.Persistent;
+          assert cfg.systemd.timers.ayusos-update.timerConfig.OnCalendar == "daily";
+          assert cfg.ayusos.maintenance.backup.repository == null;
+          assert !(cfg.systemd.timers ? ayusos-backup);
+          assert !(builtins.fromJSON cfg.environment.etc."ayusos/backup-public.json".text).enabled;
+          assert cfg.environment.etc ? "xdg/autostart/ayusos-update-notifications.desktop";
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "xdg/autostart/ayusos-update-notifications.desktop");
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/backup-public.json");
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-update);
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/testing-channel.json");
+          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC2-TESTING-${desktop}.iso";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-bazaar);
           assert !self.nixosConfigurations."ayusos-${desktop}".config.nixpkgs.config.allowUnfree;
           assert self.nixosConfigurations."ayusos-${desktop}".config.ayusos.graphics == "auto";
@@ -135,6 +169,26 @@
           builtins.unsafeDiscardStringContext cfg.system.build.toplevel.drvPath;
       in pkgs.writeText "ayusos-installed-configs.json"
         (builtins.toJSON (nixpkgs.lib.genAttrs [ "kde" "xfce" ] checkDesktop));
+      # Compile the actual installed entry points, not only their Nix recipes.
+      maintenance-entrypoints = let
+        packages = (installed "kde").config.environment.systemPackages;
+        selected = builtins.filter (p: let name = nixpkgs.lib.getName p; in
+          nixpkgs.lib.hasPrefix "ayusos-update-notifications" name
+          || nixpkgs.lib.hasPrefix "ayusos-update-status" name
+          || nixpkgs.lib.hasPrefix "ayusos-backup" name) packages;
+        entrypoints = pkgs.buildEnv {
+          name = "ayusos-maintenance-test-env";
+          paths = selected;
+          pathsToLink = [ "/bin" "/share/applications" ];
+        };
+      in pkgs.runCommand "ayusos-maintenance-entrypoints" {} ''
+        test -x ${entrypoints}/bin/ayusos-update-notifications
+        test -x ${entrypoints}/bin/ayusos-backup
+        test -x ${entrypoints}/bin/ayusos-backup-guide
+        test -s ${entrypoints}/share/applications/ayusos-update-status.desktop
+        test -s ${entrypoints}/share/applications/ayusos-backup-guide.desktop
+        touch "$out"
+      '';
       branding = self.packages.x86_64-linux.branding;
       bazaar-panel = import ./packages/bazaar-panel.nix { inherit pkgs; };
       xfce-theme = import ./packages/xfce-theme.nix {

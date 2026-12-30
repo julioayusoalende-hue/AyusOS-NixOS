@@ -32,6 +32,39 @@ El canal RC1, las ISO y sus manifiestos firmados no se modifican por este trabaj
   extraíbles ni configuraciones existentes. Es un límite pequeño: 0,01 %
   equivale aproximadamente a 25 MB en un volumen de 256 GB.
 
+## Automatización y entrega firmada
+
+- `auto-update` (ambas ediciones): mismo canal dedicado y clave pública fijada;
+  nada se instala con manifiesto pendiente, expirado, firma incorrecta, canal
+  de RC1 o base incompatible. Si hay una entrega RC2 aprobada y compatible,
+  preparar una generación en alimentación de red, sin activar servicios ni
+  reiniciar el equipo. Comprobar que se conserva la generación arrancada,
+  que un corte durante la transacción se recupera, que el usuario puede
+  desactivar la preparación automática y que la consulta sigue funcionando
+  sin corriente alterna sin aplicar cambios. Nunca usar clave de producción
+  para probar una aprobación ficticia.
+- `notification` (ambas): mostrar avisos nativos sin repetir el mismo evento,
+  distinguir actualización preparada de instalada tras el arranque, comprobar
+  los estados pendiente, error y actual. Ofrecer reiniciar o posponer sin
+  forzar bloqueo, guardar trabajo ni interrumpir sesión; verificar que
+  ignorar/cancelar no reinicia. Probar actualización preparada y reinicio real
+  exclusivamente en VM desechable y comprobar que el aviso desaparece.
+- `external-backup` (ambas): sin destino no se ejecuta. Elegir un segundo disco
+  desechable, verificar identidad, cifrado, copia y restauración real de un
+  documento de ensayo en ubicación alternativa. Desmontar/sustituir el disco
+  y verificar fallo seguro sin escritura en el sistema principal. Comprobar
+  permisos de credenciales, retención y notificación/diagnóstico de fallo.
+
+## Límites deliberados de la candidata
+
+La RC2 no instala de forma automática código arbitrario ni reemplaza los módulos
+locales de RC1. La migración entre candidatas, las futuras funciones propias y
+los saltos de rama mayor necesitan un mecanismo firmado de migración que se
+pruebe por separado antes de una edición estable. Restic incluye una guía gráfica
+de estado y configuración; la primera alta del montaje y del destino exige
+confirmación administrativa. No se afirma que un usuario tenga copias externas
+hasta verificar su primer backup.
+
 ## Puertas de publicación
 
 1. Nix flake check, pruebas de configuración y verificación de los recursos

@@ -1,26 +1,23 @@
-# Estado de validación · 28 de diciembre de 2026
+# Estado de validación · RC2 en preparación
 
-- Revisiones fijadas en `flake.lock`, NixOS 26.11 y Home Manager 26.11.
-- Pruebas del adaptador Calamares y preparación de destino: 5 correctas.
-- Pruebas de fábrica: 6 correctas, con operaciones de disco simuladas.
-- Integridad de los recursos y empaquetado: 13 parejas correctas, incluyendo
-  comprobación de dimensiones 3840×2160 y geometría compartida de los SVG nuevos.
-- Construidos con Nix: branding, tema Xfce, pruebas del instalador, extensión
-  Calamares adaptada y herramientas de recuperación.
-- `nix flake check` completado correctamente: recetas KDE/Xfce y comprobaciones.
-- Evaluadas las recetas de instalación y de sistemas instalados. Las imágenes
-  completas y el arranque en VM siguen pendientes.
+La versión pública anterior, **RC1 TESTING**, fue validada con 20 pruebas en
+máquinas virtuales UEFI, diez por escritorio. Sus dos imágenes y manifiestos
+permanecen intactos. RC1 no es estable; no se transfiere su evidencia a RC2.
 
-El entorno de trabajo es Debian con Nix portable. Para las construcciones de
-comprobación se desactivó el sandbox interno de Nix porque el contenedor rechaza
-`setdomainname`. Esto no cambia las recetas ni desactiva el sandbox de la distro.
+La rama de trabajo RC2 parte del mismo `flake.lock` (NixOS 26.11), con las
+preferencias de escritorio solicitadas y tres ampliaciones de mantenimiento:
+preparación de actualizaciones firmadas, avisos y reinicio opcional, y copias
+externas Restic configurables. El canal RC2 requiere una aprobación nueva y
+separada; no existe una aprobación de producción para estas imágenes.
 
-El cálculo de dependencias de la ISO Xfce requiere todavía unos **8,6 GiB sin
-comprimir**, más espacio para construcción y la imagen. El entorno tiene un
-sistema de archivos de 7,9 GB en total y alrededor de 3 GB libres. No cabe la
-compilación completa. También hay un límite de 524288 inodos; se eliminó una
-caché de Nixpkgs 25.11 que ya no se usa para poder continuar evaluando.
+La evaluación Nix de ambos perfiles y las pruebas de las recetas, recursos,
+transacciones de actualización, notificaciones, credenciales y restauración de
+un documento de ensayo con Restic se ejecutan sin modificar el sistema anfitrión.
+Las pruebas automatizadas no sustituyen el arranque, la instalación y las
+comprobaciones gráficas reales de ambas ISO.
 
-No se ha probado Calamares en una sesión gráfica real ni se ha formateado un
-disco. No se debe quitar el bloqueo de restablecimiento de fábrica sin ejecutar
-la matriz de pruebas documentada en una VM con discos desechables.
+Antes de distribuir RC2 deben completarse las pruebas y evidencias específicas
+listadas en [BUILD.md](BUILD.md) y [RC2-DESKTOP.md](RC2-DESKTOP.md). No se
+considera validado un destino de backup remoto, hardware físico no probado ni
+la migración automática desde RC1. La recuperación de fábrica exige una copia
+externa previa y los avisos de pérdida de cuentas añadidas se mantienen.

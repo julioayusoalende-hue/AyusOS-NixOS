@@ -28,9 +28,9 @@ in {
   environment.systemPackages = lib.optional (desktop == "xfce") pkgs.kdePackages.kpmcore;
   isoImage.squashfsCompression = "zstd -Xcompression-level 6";
   isoImage.edition = "ayusos-${desktop}";
-  image.fileName = "ayusos-${desktop}-0.1-x86_64.iso";
+  image.fileName = "AyusOS-NixOS-RC2-TESTING-${desktop}.iso";
   # NixOS graphical installer, online install; choose either target desktop.
-  environment.etc."ayusos/live".text = "development-live-image\n";
+  environment.etc."ayusos/live".text = "RC2-TESTING\n";
   systemd.services.ayusos-resume = {
     description = "Reanudar la recuperación indicada en el arranque";
     wantedBy = [ "multi-user.target" ];

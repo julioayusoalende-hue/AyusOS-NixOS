@@ -12,30 +12,20 @@ let
   };
   update = pkgs.writeShellApplication {
     name = "ayusos-update";
-    runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl ];
+    runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl systemd ];
     text = builtins.replaceStrings [ "@updater@" ] [ (toString "${../scripts/update_system.py}") ]
       (builtins.readFile ../scripts/update-system.sh);
   };
 in {
+  imports = [ ./update-notifications.nix ./backup.nix ];
   options.ayusos.maintenance = {
     enable = lib.mkEnableOption "mantenimiento automático de AyusOS";
-    backup = {
-      repository = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Destino Restic externo o remoto. Debe configurarse antes de activar las copias externas.";
-      };
-      passwordFile = lib.mkOption {
-        type = lib.types.str;
-        default = "/var/lib/ayusos/secrets/restic-password";
-        description = "Contraseña de Restic guardada fuera del almacén Nix.";
-      };
-      environmentFile = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Credenciales adicionales del destino, guardadas fuera del almacén Nix.";
-      };
+    autoApply = lib.mkOption {
+      type = lib.types.bool;
+      default = channel != null && (channel.autoApply or false);
+      description = "Preparar automáticamente revisiones firmadas, aprobadas y compatibles. No reinicia el equipo.";
     };
+
   };
   config = lib.mkIf cfg.enable {
     assertions = lib.optional (channel != null) {
@@ -43,14 +33,15 @@ in {
         && lib.hasPrefix "-----BEGIN PUBLIC KEY-----" channel.publicKey
         && builtins.hashString "sha256" channel.publicKey == channel.keySha256
         && builtins.isInt channel.minSequence && channel.minSequence > 0
-        && builtins.isBool (channel.autoApply or false);
-      message = "Revisa la URL, clave pública y secuencia del canal RC1 TESTING.";
+        && builtins.isBool (channel.autoApply or false)
+        && builtins.elem channel.channel [ "RC2-TESTING" ];
+      message = "Revisa la identidad, URL, clave pública y secuencia del canal RC2 TESTING.";
     };
     environment.etc = lib.optionalAttrs (channel != null) {
       "ayusos/update-public.pem".text = channel.publicKey;
       "ayusos/testing-channel.json".text = builtins.toJSON {
-        inherit (channel) url keySha256 minSequence;
-        autoApply = channel.autoApply or false;
+        inherit (channel) channel url keySha256 minSequence;
+        autoApply = cfg.autoApply;
       };
     };
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
@@ -87,7 +78,7 @@ in {
       description = "Reconciliar una actualización interrumpida de AyusOS";
       wantedBy = [ "multi-user.target" ];
       before = [ "ayusos-update.service" "ayusos-cleanup.service" ];
-      unitConfig.ConditionPathExists = "/var/lib/ayusos/update.json";
+      unitConfig.ConditionPathExists = "/etc/ayusos/testing-channel.json";
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${update}/bin/ayusos-update --recover";
@@ -99,10 +90,9 @@ in {
         "/etc/ayusos/update-public.pem"
         "/etc/ayusos/testing-channel.json"
       ];
-      description = "Comprobar el canal RC1 TESTING de AyusOS";
+      description = "Comprobar y preparar actualizaciones del canal RC2 TESTING de AyusOS";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
-      unitConfig.ConditionACPower = lib.mkIf (channel != null && (channel.autoApply or false)) true;
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${update}/bin/ayusos-update";
@@ -164,16 +154,6 @@ in {
         };
       };
     };
-    services.restic.backups = lib.mkIf (cfg.backup.repository != null) {
-      ayusos = {
-        inherit (cfg.backup) repository passwordFile environmentFile;
-        initialize = true;
-        paths = [ "/home" "/etc/nixos" ];
-        exclude = [ "/home/*/.cache" "/home/*/.local/share/Trash" ];
-        timerConfig = { OnCalendar = "daily"; Persistent = true; RandomizedDelaySec = "1h"; };
-        pruneOpts = [ "--keep-daily 7" "--keep-weekly 4" "--keep-monthly 6" ];
-        checkOpts = [ "--read-data-subset=5%" ];
-      };
-    };
+
   };
 }

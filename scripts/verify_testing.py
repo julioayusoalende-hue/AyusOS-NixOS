@@ -11,13 +11,18 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def verify(directory, approval, key, commit):
-    release = verify_release((approval / 'release.json').read_bytes(), approval / 'release.sig', key)
+def verify(directory, approval, key, commit, channel='RC1-TESTING'):
+    if channel not in ('RC1-TESTING', 'RC2-TESTING'):
+        raise ValueError('Canal de validación desconocido.')
+    release = verify_release((approval / 'release.json').read_bytes(), approval / 'release.sig', key,
+                             expected_channel=channel)
     if release['commit'] != commit:
         raise ValueError('El commit aprobado difiere del solicitado.')
     for desktop in ('kde', 'xfce'):
-        artifact = directory / ('ayusos-RC1-TESTING-' + desktop)
+        artifact = directory / ('ayusos-' + channel + '-' + desktop)
         image, = artifact.glob('*.iso')
+        if channel == 'RC2-TESTING' and image.name != 'AyusOS-NixOS-RC2-TESTING-' + desktop + '.iso':
+            raise ValueError('Nombre de imagen RC2 incompatible.')
         locked = json.loads((artifact / 'flake.lock').read_bytes())['nodes']['nixpkgs']['locked']
         record = release['images'][desktop]
         if (digest(image) != record['sha256'] or locked != release['nixpkgs']
@@ -34,4 +39,5 @@ def verify(directory, approval, key, commit):
 
 
 if __name__ == '__main__':
-    verify(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
+    verify(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4],
+           sys.argv[5] if len(sys.argv) > 5 else 'RC1-TESTING')

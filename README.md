@@ -3,9 +3,11 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**Objetivo RC1 TESTING.** Las imágenes visuales pre-RC1 anteriores siguen siendo de prueba. Se ha probado la instalación de ambas ediciones en
-máquinas virtuales UEFI. Quedan pendientes las pruebas de hardware real,
-especialmente de gráficos NVIDIA y Bluetooth.
+**RC2 en preparación: aún no se ha construido ni publicado la nueva candidata.** La última versión pública sigue siendo la **RC1 TESTING (no estable)**. [Descarga KDE Plasma o Xfce y sus sumas SHA-256](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING). Las dos ISO originales del commit `50272c62e7a6dc7d32bf3086b753b0b5d8757c18` han superado diez pruebas cada una en máquinas virtuales UEFI: instalación, cifrado, rollback, protección de otro disco, ambos modos de fábrica, reanudación, funcionamiento sin red, Bazar y LibreOffice Writer. No son las compilaciones de CI con hashes distintos. Quedan pendientes pruebas de hardware real, especialmente gráficos NVIDIA y Bluetooth. Recomendamos probar primero en una VM.
+
+**ISO completas en SourceForge (RC1 TESTING):** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso.sha256). [Verificación de las dos ISO completas](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52662388656).
+
+[Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki)
 
 | KDE Plasma | Xfce |
 | --- | --- |
@@ -35,7 +37,7 @@ servicio con DRM o dispositivo sin probarlo.
 
 **Bazaar** es la tienda Flatpak de KDE y Xfce. En español aparece como **Bazar**. KDE excluye Discover y Xfce prescinde de GNOME Software. Tras instalar
 AyusOS, el sistema inicia la descarga desde Flathub en segundo plano para todos
-los usuarios. El lanzador aparece cuando termina la instalación. Hace falta
+los usuarios. En RC2, KDE incorpora un acceso visible desde el primer inicio: explica el estado si Bazar todavía no está instalado; Xfce mantiene el comportamiento anterior. Hace falta
 conexión a Internet y espacio para las bibliotecas y extensiones compartidas.
 La sesión live no descarga Bazaar.
 
@@ -61,8 +63,10 @@ la instalación, los indicadores inferiores permiten cambiar de consejo.
   PNG renderizados directamente a **3840 × 2160**, sin ampliar un raster menor.
 - Colección: 13 parejas, incluida Cumbre de Jade y los originales de Rolling.
 - Resaltado: **RGB 25,181,121 / #19b579**.
-- KDE conserva el esquema AyusOSRolling, tema global y panel, con rutas y
-  lanzadores adaptados a NixOS y a las aplicaciones presentes.
+- KDE conserva el esquema AyusOSRolling y el tema global. RC2 prepara el panel
+  centrado, nuevos lanzadores, animaciones y preferencias de Dolphin; Chromium
+  tiene el tema Aguamarina inicial, con apariencia del dispositivo. Véase
+  [la matriz de pruebas de RC2](docs/RC2-DESKTOP.md).
 - Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal.
 - SDDM y LightDM usan Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
   GTK 4/libadwaita y el acabado completo necesitan pruebas gráficas.
@@ -79,14 +83,18 @@ Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados pa
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-El canal RC1 TESTING consulta entregas HTTPS firmadas cuando se configura su
-URL y clave pública. Por defecto solo comprueba. Preparar una generación exige
-aprobación firmada y habilitar la instalación automática. Flatpak mantiene sus
-propios temporizadores. Incluye limpieza de generaciones, scrub, instantáneas y
-soporte de backups cifrados con Restic. **Los backups externos necesitan un
-destino y credenciales reales; no están activos sin configurarlos.** No hay aún
-un canal propio de actualizaciones escalonadas ni rollback automático por fallo
-de arranque.
+La RC1 consulta el canal firmado sin instalar automáticamente. La RC2 en
+preparación utilizará su propio canal HTTPS firmado y preparará en segundo
+plano únicamente revisiones aprobadas y compatibles, por defecto con
+alimentación de red; no reiniciará por sí sola. La generación nueva se usará
+al reiniciar con consentimiento y las anteriores seguirán disponibles en GRUB.
+Flatpak mantiene sus propios temporizadores. Incluye limpieza de generaciones,
+scrub, instantáneas y soporte de backups cifrados con Restic. **Las copias
+externas no están activas sin elegir un destino y credenciales reales.** La
+actualización firmada solo distribuye revisiones Nixpkgs y un catálogo limitado,
+no módulos ni servicios arbitrarios. Los saltos de rama mayor y las migraciones
+entre candidatas requieren una validación independiente. No hay rollback
+por detección automática de un fallo de arranque.
 
 [Detalles del mantenimiento y copias](docs/MAINTENANCE.md).
 
@@ -98,8 +106,7 @@ que protege la generación original.
 
 La interfaz ofrece:
 
-1. Restaurar el sistema conservando **todo el perfil personal**, incluidos
-   documentos, correo, preferencias y aplicaciones instaladas solo para el usuario.
+1. Restaurar el sistema conservando **los archivos de las carpetas personales**, incluidos documentos, preferencias y datos que se encuentren en ellas. La restauración vuelve a las cuentas iniciales: las cuentas añadidas después de instalar pueden dejar de existir, aunque sus archivos, propietarios y permisos se conservan. Se necesita recuperar el acceso de esas cuentas. Haz copia externa antes de restaurar.
 2. Restaurar también las carpetas personales a su estado inicial, eliminando
    los datos añadidos desde la instalación.
 
