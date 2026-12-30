@@ -48,6 +48,9 @@
       branding = import ./packages/branding.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
       iso-kde = self.nixosConfigurations.ayusos-kde.config.system.build.isoImage;
       iso-xfce = self.nixosConfigurations.ayusos-xfce.config.system.build.isoImage;
+      # Explicitly run on dedicated CI runners; not full ISO builds and not release gates yet.
+      rc3-native-kde = import ./tests/rc3-native.nix { inherit pkgs; desktop = "kde"; };
+      rc3-native-xfce = import ./tests/rc3-native.nix { inherit pkgs; desktop = "xfce"; };
       # Real notification transport test runs under a fresh, private D-Bus
       # outside the package builder's sandbox, never on a user's session bus.
       notification-dbus-test = let
@@ -90,7 +93,8 @@ CONF
           export AYUSOS_UPSTREAM_BACKEND=${pkgs.calamares-nixos-extensions.src}/modules/nixos/main.py
           export AYUSOS_PCI_IDS=${pkgs.hwdata}/share/hwdata/pci.ids
           python source/tests/test_installer.py
-          python source/tests/test_bazaar.py
+          python -m unittest discover -s source/tests -p test_bazaar.py
+          python source/tests/test_default_apps.py
           python source/tests/check_resources.py
           python source/tests/test_kde_animations.py
           python source/tests/test_plasma_panel.py
@@ -129,6 +133,18 @@ CONF
           && cfg.services.flatpak.enable
           && cfg.programs.gnome-disks.enable && cfg.services.udisks2.enable
           && has "gnome-disk-utility"
+          && builtins.length (builtins.filter (name: name == "thunderbird") names) == 1
+          && has "skanlite" == kde && has "simple-scan" == (!kde)
+          && !has "qbittorrent" && !has "isoimagewriter"
+          && cfg.services.printing.enable && cfg.hardware.sane.enable
+          && cfg.services.printing.listenAddresses == [ "localhost:631" ]
+          && !cfg.services.printing.openFirewall && !cfg.services.printing.defaultShared
+          && !cfg.services.printing.browsing && !cfg.services.saned.enable && !cfg.hardware.sane.openFirewall
+          && cfg.services.system-config-printer.enable
+          && builtins.elem "hplip" (map nixpkgs.lib.getName cfg.services.printing.drivers)
+          && builtins.elem "sane-airscan" (map nixpkgs.lib.getName cfg.hardware.sane.extraBackends)
+          && !cfg.services.samba.enable
+          && (if kde then has "kio-extras" && has "kio-fuse" && has "print-manager" else cfg.services.gvfs.enable && has "gvfs")
           && has "chromium" && !has "google-chrome"
           && builtins.fromJSON cfg.environment.etc."chromium/initial_preferences".text == {
             browser.theme = {
@@ -159,9 +175,13 @@ CONF
           names = map nixpkgs.lib.getName cfg.environment.systemPackages;
         in
           assert cfg.systemd.timers.ayusos-bazaar.enable;
-          assert cfg.ayusos.maintenance.autoApply;
-          assert (builtins.fromJSON cfg.environment.etc."ayusos/testing-channel.json".text).channel == "RC2-TESTING";
-          assert (builtins.fromJSON cfg.environment.etc."ayusos/testing-channel.json".text).autoApply;
+          assert cfg.systemd.timers.ayusos-default-flatpaks.enable;
+          assert cfg.systemd.services.ayusos-default-flatpaks.serviceConfig.RestartSec == "5min";
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-default-flatpaks);
+          # RC3 development never contacts or trusts the production RC2 channel.
+          assert !cfg.ayusos.maintenance.autoApply;
+          assert !(cfg.environment.etc ? "ayusos/testing-channel.json");
+          assert !(cfg.environment.etc ? "ayusos/update-public.pem");
           assert cfg.systemd.timers.ayusos-update.timerConfig.Persistent;
           assert cfg.systemd.timers.ayusos-update.timerConfig.OnCalendar == "daily";
           assert cfg.ayusos.maintenance.backup.repository == null;
@@ -172,7 +192,7 @@ CONF
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/backup-public.json");
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-update);
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/testing-channel.json");
-          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC2-TESTING-${desktop}.iso";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC3-DEVELOPMENT-${desktop}.iso";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-bazaar);
           assert !self.nixosConfigurations."ayusos-${desktop}".config.nixpkgs.config.allowUnfree;
           assert self.nixosConfigurations."ayusos-${desktop}".config.ayusos.graphics == "auto";
@@ -207,6 +227,40 @@ CONF
         test -x ${entrypoints}/bin/ayusos-backup-guide
         test -s ${entrypoints}/share/applications/ayusos-update-status.desktop
         test -s ${entrypoints}/share/applications/ayusos-backup-guide.desktop
+        touch "$out"
+      '';
+      # Verify actual package payloads from the pinned Nixpkgs, not only attrs.
+      # Both SMB clients were already present upstream; guard their real worker
+      # binaries so a future pin cannot silently remove native SMB support.
+      rc3-default-apps = let
+        tb = import ./packages/thunderbird-es.nix { inherit pkgs; };
+        hp = pkgs.hplip.override { withPlugin = false; withQt5 = false; };
+        cfg = (installed "kde").config;
+        sane = cfg.environment.etc."sane-libs".source;
+      in pkgs.runCommand "ayusos-default-apps-payload" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+        test -x ${tb}/bin/thunderbird
+        test -s ${tb}/lib/thunderbird/distribution/extensions/langpack-es-ES@thunderbird.mozilla.org.xpi
+        grep -F 'defaultPref("intl.locale.requested", "es-ES");' ${tb}/lib/thunderbird/mozilla.cfg
+        python3 - ${tb}/lib/thunderbird/distribution/extensions/langpack-es-ES@thunderbird.mozilla.org.xpi <<'PY'
+        import hashlib, json, pathlib, sys, zipfile
+        p = pathlib.Path(sys.argv[1])
+        assert hashlib.sha256(p.read_bytes()).hexdigest() == 'ca5c70a1bb5ce81506c04a2cb14319afdd7a7e60ad81d815d7bb451983bc8f13'
+        with zipfile.ZipFile(p) as z:
+            m = json.loads(z.read('manifest.json'))
+            assert m['langpack_id'] == 'es-ES'
+            g = m['browser_specific_settings']['gecko']
+            assert g['id'] == 'langpack-es-ES@thunderbird.mozilla.org'
+            assert g['strict_min_version'] == '162.0' and g['strict_max_version'] == '162.*'
+        PY
+        test -x ${pkgs.kdePackages.skanlite}/bin/skanlite
+        test -x ${pkgs.simple-scan}/bin/simple-scan
+        test -n "$(find ${hp}/lib/sane -name 'libsane-hpaio.so*' -print -quit)"
+        test -n "$(find ${hp}/lib/cups/backend -name hp -print -quit)"
+        test -n "$(find -L ${sane} -name 'libsane-airscan.so*' -print -quit)"
+        test -z "$(find ${hp}/share/hplip -path '*/plugins/*' -name '*.so' -print -quit)"
+        test -n "$(find ${pkgs.kdePackages.kio-extras} -name smb.so -print -quit)"
+        test -n "$(find -L ${pkgs.kdePackages.kio-fuse} -name kio-fuse -type f -print -quit)"
+        test -n "$(find -L ${pkgs.gvfs} -name gvfsd-smb -type f -print -quit)"
         touch "$out"
       '';
       branding = self.packages.x86_64-linux.branding;

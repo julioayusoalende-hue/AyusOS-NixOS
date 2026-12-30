@@ -31,7 +31,7 @@ in {
     theme = "${jade}";
   };
   environment.systemPackages = with pkgs; [
-    kdePackages.okular haruna
+    kdePackages.okular kdePackages.skanlite haruna
     (import ../packages/bazaar-panel.nix { inherit pkgs; })
   ];
   environment.etc."xdg/kdeglobals".source = kdeglobals;

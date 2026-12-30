@@ -41,6 +41,8 @@ sus respectivas fuentes. Las recetas y modificaciones locales se encuentran en
 | [Calamares](https://github.com/calamares/calamares), 3.4.2 | GPL-3.0-or-later, BSD-2-Clause, CC0-1.0 | Parches y traducciones en `iso/` |
 | [Calamares NixOS extensions](https://github.com/NixOS/calamares-nixos-extensions), 0.3.23 | MIT; activos CC-BY-4.0 y CC-BY-SA-4.0 | Extensiones, traducciones y configuración del instalador |
 | [Chromium](https://www.chromium.org/) | BSD-3-Clause; dependencias con licencias individuales | Navegador libre predeterminado; no se incluye Google Chrome ni Widevine |
+| [Thunderbird](https://www.thunderbird.net/) y [traducción oficial es-ES 162.0](https://archive.mozilla.org/pub/thunderbird/releases/162.0/linux-x86_64/xpi/es-ES.xpi) | MPL-2.0 de Thunderbird; se conservan los avisos de localización | XPI oficial íntegro (hash fijado), preferencia inicial sin bloqueo; sin desactivar firmas |
+| [HPLIP](https://developers.hp.com/hp-linux-imaging-and-printing) | MIT, BSD-2-Clause, GPL-2.0-or-later | Solo controlador libre, sin plugin privativo |
 
 La GPLv3 se puede consultar en [LICENSE](LICENSE); los textos GPLv2 y LGPLv2
 se incluyen en `LICENSES/` a partir de GNU y SPDX, respectivamente. Para las

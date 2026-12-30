@@ -748,10 +748,8 @@ class RC2UpdateTests(unittest.TestCase):
 
     def test_new_channel_config_and_gates_remain_local(self):
         conf = json.loads((Path(__file__).resolve().parents[1] / 'config/testing-channel.json').read_bytes())
-        self.assertEqual(conf['channel'], update.CURRENT_CHANNEL)
-        self.assertTrue(conf['autoApply'])
-        self.assertTrue(conf['url'].endswith('/rc2-channel'))
-        self.assertEqual(update.sha(conf['publicKey'].encode()), conf['keySha256'])
+        # Development candidate: no production RC2 or future RC3 channel.
+        self.assertIsNone(conf)
 
 
 if __name__ == '__main__':

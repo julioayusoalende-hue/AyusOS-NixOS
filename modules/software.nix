@@ -3,6 +3,10 @@ let
   managed = builtins.fromJSON (builtins.readFile ../config/managed-packages.json);
   optionalTools = { inherit (pkgs) tree jq ncdu ripgrep; };
   plasma = config.services.desktopManager.plasma6.enable;
+  thunderbird = import ../packages/thunderbird-es.nix {
+    inherit pkgs;
+    spanishDefault = lib.hasPrefix "es_" config.i18n.defaultLocale;
+  };
   media = if plasma then "org.kde.haruna.desktop" else "org.xfce.Parole.desktop";
   images = if plasma then "org.kde.gwenview.desktop" else "org.xfce.ristretto.desktop";
   archives = if plasma then "org.kde.ark.desktop" else "xarchiver.desktop";
@@ -35,12 +39,12 @@ in {
   environment.etc."xdg/fastfetch".source = ../assets/rolling/fastfetch;
   environment.systemPackages = with pkgs; [
     chromium libreoffice gimp
-    thunderbird ffmpeg-full
+    ffmpeg-full
     htop btop fastfetch
     gst_all_1.gstreamer gst_all_1.gst-plugins-base
     gst_all_1.gst-plugins-good gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-ugly gst_all_1.gst-libav
-  ] ++ map (name: optionalTools.${name}) managed;
+  ] ++ [ thunderbird ] ++ map (name: optionalTools.${name}) managed;
   # System defaults; users may subsequently choose another browser.
   xdg.mime.defaultApplications = {
     "text/html" = "chromium-browser.desktop";

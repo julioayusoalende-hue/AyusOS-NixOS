@@ -5,7 +5,7 @@ in {
   i18n.defaultLocale = lib.mkDefault "es_ES.UTF-8";
   system.nixos.distroId = "ayusos";
   system.nixos.extraOSReleaseArgs.LOGO = "ayusos";
-  imports = [ ./graphics.nix ./boot-branding.nix ./software.nix ./flatpak.nix ./factory.nix ];
+  imports = [ ./graphics.nix ./boot-branding.nix ./software.nix ./peripherals.nix ./flatpak.nix ./factory.nix ];
   environment.systemPackages = [ branding pkgs.papirus-icon-theme ];
   environment.pathsToLink = [ "/share/wallpapers" "/share/color-schemes" "/share/icons" "/share/plasma" ];
   programs.xwayland.enable = true;

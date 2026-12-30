@@ -10,6 +10,11 @@ let
       export AYUSOS_BAZAAR_PLASMA=1
     '' + builtins.readFile ../scripts/install-bazaar.sh;
   };
+  defaultFlatpaks = pkgs.writeShellApplication {
+    name = "ayusos-install-default-flatpaks";
+    runtimeInputs = [ pkgs.flatpak pkgs.gawk ];
+    text = builtins.readFile ../scripts/install-default-flatpaks.sh;
+  };
   update = pkgs.writeShellApplication {
     name = "ayusos-update";
     runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl systemd ];
@@ -68,6 +73,27 @@ in {
         Type = "oneshot";
         StateDirectory = "ayusos";
         ExecStart = "${bazaar}/bin/ayusos-install-bazaar";
+        Restart = "on-failure";
+        RestartSec = "5min";
+        TimeoutStartSec = "1h";
+        Nice = 15;
+      };
+    };
+    # Keep provision separate from Bazar: it may already be installed or removed.
+    # No live download, no graphical-login dependency, retry missed installs.
+    systemd.timers.ayusos-default-flatpaks = {
+      wantedBy = [ "timers.target" ];
+      timerConfig.OnBootSec = "60s";
+    };
+    systemd.services.ayusos-default-flatpaks = {
+      description = "Instalar qBittorrent e ISO Image Writer desde Flathub";
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" "ayusos-flathub.service" "ayusos-bazaar.service" "ayusos-flatpak-system.service" ];
+      unitConfig.ConditionPathExists = "!/var/lib/ayusos/default-flatpaks-installed";
+      serviceConfig = {
+        Type = "oneshot";
+        StateDirectory = "ayusos";
+        ExecStart = "${defaultFlatpaks}/bin/ayusos-install-default-flatpaks";
         Restart = "on-failure";
         RestartSec = "5min";
         TimeoutStartSec = "1h";

@@ -36,7 +36,7 @@ in {
   services.displayManager.defaultSession = lib.mkDefault "xfce";
   # Xfce already includes Mousepad, Parole, Ristretto and Thunar.
   environment.systemPackages = with pkgs; [
-    atril xarchiver greybird xfce4-docklike-plugin
+    atril xarchiver greybird xfce4-docklike-plugin simple-scan
     (import ../packages/bazaar-panel.nix { inherit pkgs; desktop = "xfce"; })
     (import ../packages/xfce-balance-spacer.nix { inherit pkgs; })
   ];
