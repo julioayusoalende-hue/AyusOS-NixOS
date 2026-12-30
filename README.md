@@ -5,6 +5,8 @@ instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcad
 
 **RC1 TESTING publicada (no estable).** [Descarga KDE Plasma o Xfce y sus sumas SHA-256](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING). Las dos ISO originales del commit `50272c62e7a6dc7d32bf3086b753b0b5d8757c18` han superado diez pruebas cada una en máquinas virtuales UEFI: instalación, cifrado, rollback, protección de otro disco, ambos modos de fábrica, reanudación, funcionamiento sin red, Bazar y LibreOffice Writer. No son las compilaciones de CI con hashes distintos. Quedan pendientes pruebas de hardware real, especialmente gráficos NVIDIA y Bluetooth. Recomendamos probar primero en una VM.
 
+**ISO completas en SourceForge (RC1 TESTING):** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso.sha256). [Verificación de las dos ISO completas](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52662388656).
+
 [Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki)
 
 | KDE Plasma | Xfce |
