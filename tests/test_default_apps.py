@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import unittest
 
@@ -19,8 +20,9 @@ class DefaultFlatpaksTest(unittest.TestCase):
         self.apps = self.root / 'apps'
         self.apps.mkdir()
         mock = self.root / 'flatpak'
-        mock.write_text('''#!/bin/bash
-set -eu
+        bash = shutil.which('bash')
+        self.assertIsNotNone(bash)
+        mock.write_text(f'#!{bash}\n' + '''set -eu
 printf '%s\\n' "$*" >> calls
 app="${@: -1}"
 case "$1" in
@@ -36,10 +38,14 @@ esac
         mock.chmod(0o755)
 
     def run_install(self):
-        return subprocess.run(['bash', '-euo', 'pipefail', SCRIPT], cwd=self.root,
+        result = subprocess.run(['bash', '-euo', 'pipefail', SCRIPT], cwd=self.root,
                               env=dict(os.environ, STATE_DIRECTORY=str(self.state),
                                        PATH=f'{self.root}:{os.environ["PATH"]}'),
                               capture_output=True, text=True)
+        # A missing mock interpreter is a broken test, not a valid offline case.
+        self.assertNotIn('bad interpreter', result.stderr)
+        self.assertNotIn('cannot execute: required file not found', result.stderr)
+        return result
 
     def has_marker(self, app):
         return (self.state / f'default-flatpak-{app}-installed').is_file()
