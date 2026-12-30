@@ -40,17 +40,17 @@ dos modos de fábrica. No ejecutar pruebas destructivas en el disco del host.
 La restauración de fábrica permanece bloqueada hasta completar la matriz de
 [FACTORY-RESET.md](FACTORY-RESET.md).
 
-## Comprobación de RC2 TESTING (pendiente de construcción)
+## Comprobación de RC3 TESTING (pendiente de construcción)
 
-La ejecución manual sin parámetros crea dos artefactos `ayusos-RC2-TESTING-{kde,xfce}`.
+La ejecución manual sin parámetros crea dos artefactos `ayusos-RC3-TESTING-{kde,xfce}`.
 Para comprobarlos, ejecuta el workflow sobre el mismo commit con `build_run`
 (ID de la compilación) y `approval_run` (ID de una ejecución con el artefacto
-`approval-rc2`). La verificación usa la clave pública PEM de la variable
+`approval-rc3`). La verificación usa la clave pública PEM de la variable
 `AYUSOS_TESTING_PUBLIC_KEY`. No genera claves ni publica una versión.
 
 El artefacto de aprobación debe contener `release.json`, su firma binaria
 `release.sig` y los informes bajo `evidence/<sha256>`. El manifiesto firmado
-incluye `channel` igual a `RC2-TESTING`, `approved` verdadero, `commit`,
+incluye `channel` igual a `RC3-TESTING`, `approved` verdadero, `commit`,
 `sequence` entero creciente, `previous` (revisión Nixpkgs de partida) y
 `nixpkgs` (objeto `nodes.nixpkgs.locked` del lock probado). Cada entrada
 de `images.kde` e `images.xfce` lleva `sha256` y `tests`. Cada prueba
@@ -58,13 +58,12 @@ debe indicar `pass` verdadero, el mismo `sha256` de la ISO y `evidence` con
 el hash del informe. Véase el ejemplo sintético de `tests/test_update.py`.
 La persona responsable de la firma debe revisar el contenido de los informes.
 Las pruebas de RC1 o de imágenes pre-RC1 no acreditan una imagen nueva.
-Además de las diez pruebas de RC1 por edición, la RC2 exige cuatro nuevas
+Además de las diez pruebas de RC1 por edición, se conservan las cuatro nuevas
 pruebas para ambos escritorios: `chromium-theme`, `auto-update`,
 `notification`, `external-backup`. KDE exige también `plasma-panel`,
-`plasma-animations` y `dolphin-defaults`. Cada informe debe referirse al
-hash exacto de la imagen candidata. Véase [la matriz RC2](RC2-DESKTOP.md).
+`plasma-animations` y `dolphin-defaults`. RC3 exige además en ambas ediciones `printing`, `scanner`, `thunderbird-es`, `smb` y `flatpak-default-apps`, y en Xfce `xfce-panel`. El gate Flatpak comprueba la preinstalación real durante Calamares, primer arranque sin red, recuperación de descargas pendientes y respeto de las desinstalaciones voluntarias. Cada informe debe referirse al hash exacto de la imagen candidata. Véanse [la matriz RC2](RC2-DESKTOP.md) y [los cambios RC3](RC3-DEFAULT-APPS.md).
 
 La entrega debe incluir también `issuedAt`, `expiresAt` y `managed` según
-[el canal RC2 TESTING](MAINTENANCE.md). Junto a cada imagen se registra
+[el canal RC3 TESTING](MAINTENANCE.md). Junto a cada imagen se registra
 `managed-packages.json`. Para una imagen conectada, provisiona el canal
 antes de compilar y revisa que el commit de CI contenga esa configuración.

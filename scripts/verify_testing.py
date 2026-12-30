@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-from update_system import verify_release
+from update_system import CHANNELS, LEGACY_CHANNEL, verify_release
 
 
 def digest(path):
@@ -12,7 +12,7 @@ def digest(path):
 
 
 def verify(directory, approval, key, commit, channel='RC1-TESTING'):
-    if channel not in ('RC1-TESTING', 'RC2-TESTING'):
+    if channel not in CHANNELS:
         raise ValueError('Canal de validación desconocido.')
     release = verify_release((approval / 'release.json').read_bytes(), approval / 'release.sig', key,
                              expected_channel=channel)
@@ -21,8 +21,8 @@ def verify(directory, approval, key, commit, channel='RC1-TESTING'):
     for desktop in ('kde', 'xfce'):
         artifact = directory / ('ayusos-' + channel + '-' + desktop)
         image, = artifact.glob('*.iso')
-        if channel == 'RC2-TESTING' and image.name != 'AyusOS-NixOS-RC2-TESTING-' + desktop + '.iso':
-            raise ValueError('Nombre de imagen RC2 incompatible.')
+        if channel != LEGACY_CHANNEL and image.name != 'AyusOS-NixOS-' + channel + '-' + desktop + '.iso':
+            raise ValueError('Nombre de imagen incompatible con el canal.')
         locked = json.loads((artifact / 'flake.lock').read_bytes())['nodes']['nixpkgs']['locked']
         record = release['images'][desktop]
         if (digest(image) != record['sha256'] or locked != release['nixpkgs']

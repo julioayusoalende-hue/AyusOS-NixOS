@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC2 TESTING."
+        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
         required: false
         type: string
       approval_run:
-        description: "ID de ejecución con el artefacto approval-rc2 firmado y sus evidencias"
+        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
         required: false
         type: string
 permissions:
@@ -40,14 +40,14 @@ jobs:
       - name: Prepare image and checksum
         run: |
           mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC2-TESTING-${{ matrix.desktop }}.iso
+          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
           cp flake.lock config/managed-packages.json artifacts/
           git rev-parse HEAD > artifacts/COMMIT
           cd artifacts
           sha256sum *.iso > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: ayusos-RC2-TESTING-${{ matrix.desktop }}
+          name: ayusos-RC3-TESTING-${{ matrix.desktop }}
           path: artifacts/
           retention-days: 14
   verify-testing:
@@ -71,13 +71,13 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC2-TESTING-*
+          pattern: ayusos-RC3-TESTING-*
           path: images
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.approval_run }}
-          name: approval-rc2
+          name: approval-rc3
           path: approval
-      - name: Verify signed RC2 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC2-TESTING
+      - name: Verify signed RC3 TESTING evidence against both original images
+        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING

@@ -3,9 +3,12 @@
 # resurrects a first app that the user deliberately uninstalls.
 apps=(org.qbittorrent.qBittorrent org.kde.isoimagewriter)
 complete="$STATE_DIRECTORY/default-flatpaks-installed"
+pending="$STATE_DIRECTORY/default-flatpaks-pending"
 if [[ -f "$complete" ]]; then
+  rm -f -- "$pending"
   exit 0
 fi
+: > "$pending"
 failed=0
 for app in "${apps[@]}"; do
   marker="$STATE_DIRECTORY/default-flatpak-$app-installed"
@@ -43,3 +46,4 @@ if [[ "$failed" == 1 ]]; then
   exit 1
 fi
 : > "$complete"
+rm -f -- "$pending"

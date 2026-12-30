@@ -3,9 +3,9 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**RC2 en preparación: aún no se ha construido ni publicado la nueva candidata.** La última versión pública sigue siendo la **RC1 TESTING (no estable)**. [Descarga KDE Plasma o Xfce y sus sumas SHA-256](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING). Las dos ISO originales del commit `50272c62e7a6dc7d32bf3086b753b0b5d8757c18` han superado diez pruebas cada una en máquinas virtuales UEFI: instalación, cifrado, rollback, protección de otro disco, ambos modos de fábrica, reanudación, funcionamiento sin red, Bazar y LibreOffice Writer. No son las compilaciones de CI con hashes distintos. Quedan pendientes pruebas de hardware real, especialmente gráficos NVIDIA y Bluetooth. Recomendamos probar primero en una VM.
+**RC3 TESTING en preparación: no está publicada ni es estable.** La última versión pública es **RC2 TESTING**. [ISO y sumas firmadas de RC2](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC2-TESTING). La candidata RC3 incorpora soporte de impresión y escáner, Thunderbird en español y aplicaciones Flatpak predeterminadas; sus dos ISO requieren pruebas nuevas e independientes. [Detalles y limitaciones RC3](docs/RC3-DEFAULT-APPS.md). La instalación es en línea. El canal RC3 está desactivado (`null`), sin claves ni aprobación de producción. No migra automáticamente RC2 ni cambia sus descargas.
 
-**ISO completas en SourceForge (RC1 TESTING):** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC1/AyusOS-NixOS-RC1-TESTING-xfce.iso.sha256). [Verificación de las dos ISO completas](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52662388656).
+**ISO completas de RC2 TESTING en SourceForge:** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso.sha256). [Verificación de las imágenes RC2](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52799184985).
 
 [Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki)
 
@@ -89,10 +89,10 @@ Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados pa
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-La RC1 consulta el canal firmado sin instalar automáticamente. La RC2 en
-preparación utilizará su propio canal HTTPS firmado y preparará en segundo
-plano únicamente revisiones aprobadas y compatibles, por defecto con
-alimentación de red; no reiniciará por sí sola. La generación nueva se usará
+RC1 y RC2 tienen sus propios canales firmados. Para RC3 se conserva el
+mecanismo de preparación de revisiones aprobadas y compatibles, con alimentación
+de red, pero la candidata mantiene el canal desactivado hasta una aprobación
+independiente. No reinicia por sí sola. La generación nueva se usará
 al reiniciar con consentimiento y las anteriores seguirán disponibles en GRUB.
 Flatpak mantiene sus propios temporizadores. Incluye limpieza de generaciones,
 scrub, instantáneas y soporte de backups cifrados con Restic. **Las copias
@@ -106,7 +106,7 @@ por detección automática de un fallo de arranque.
 
 ## Restablecimiento de fábrica
 
-Calamares guarda el estado inicial tras configurar las cuentas. El punto de
+Calamares descarga las dos apps Flatpak seleccionadas desde Flathub durante la instalación en línea, antes de guardar el estado inicial. Si la descarga falla, el sistema arranca y reintenta automáticamente; no están incluidas en el USB Live. Calamares guarda el estado inicial tras configurar las cuentas y ese aprovisionamiento. El punto de
 fábrica es independiente de las instantáneas de mantenimiento y tiene un GC root
 que protege la generación original.
 

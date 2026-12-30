@@ -309,7 +309,7 @@ class GateTests(unittest.TestCase):
                 gate()
 
 
-class RC2UpdateTests(unittest.TestCase):
+class RC3UpdateTests(unittest.TestCase):
     """Signed RC2 fixtures, exercising real updater state and mocked system writes."""
 
     @classmethod
@@ -367,14 +367,16 @@ class RC2UpdateTests(unittest.TestCase):
                             managed=dict(packages=['jq'], previousSha256=update.sha(b'[]\n'),
                                          sha256=update.sha(b'["jq"]\n')), images={})
         for desktop in ('kde', 'xfce'):
-            tests = update.BASE_TESTS + update.RC2_TESTS
+            tests = update.BASE_TESTS + update.RC2_TESTS + update.RC3_TESTS
+            if desktop == 'xfce':
+                tests += update.RC3_XFCE_TESTS
             if desktop == 'kde':
                 tests += update.RC2_KDE_TESTS
             digest = update.sha(desktop.encode())
             self.release['images'][desktop] = dict(sha256=digest, tests={
                 test: dict(sha256=digest, evidence='e'*64, **{'pass': True}) for test in tests})
         self.cfg = dict(channel=update.CURRENT_CHANNEL, autoApply=True, minSequence=1,
-                        url='https://example.invalid/rc2-channel',
+                        url='https://example.invalid/rc3-channel',
                         keySha256=update.sha(self.public.read_bytes()))
 
     def select(self, generation):

@@ -44,12 +44,15 @@ MAX_AGE = 7 * 86400
 MAX_SEQUENCE = 2**63 - 1
 ALLOWED = {'tree', 'jq', 'ncdu', 'ripgrep'}
 LEGACY_CHANNEL = 'RC1-TESTING'
-CURRENT_CHANNEL = 'RC2-TESTING'
-CHANNELS = {LEGACY_CHANNEL, CURRENT_CHANNEL}
+RC2_CHANNEL = 'RC2-TESTING'
+CURRENT_CHANNEL = 'RC3-TESTING'
+CHANNELS = {LEGACY_CHANNEL, RC2_CHANNEL, CURRENT_CHANNEL}
 BASE_TESTS = ('uefi', 'luks2', 'rollback', 'two-disks', 'recovery-keep',
               'recovery-erase', 'resume', 'offline', 'bazaar', 'office')
 RC2_TESTS = ('chromium-theme', 'auto-update', 'notification', 'external-backup')
 RC2_KDE_TESTS = ('plasma-panel', 'plasma-animations', 'dolphin-defaults')
+RC3_TESTS = ('printing', 'scanner', 'thunderbird-es', 'smb', 'flatpak-default-apps')
+RC3_XFCE_TESTS = ('xfce-panel',)
 NOTICE_STATUSES = {'pending', 'current', 'available', 'prepared-for-boot', 'applied', 'error'}
 BOOT_ID = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 
@@ -173,10 +176,14 @@ def verify_release(raw, signature, key, *, allow_pending=False, expected_channel
         if not re.fullmatch('[a-f0-9]{64}', image['sha256']):
             raise ValueError('Falta el hash de la ISO.')
         required = BASE_TESTS
-        if expected_channel == CURRENT_CHANNEL:
+        if expected_channel != LEGACY_CHANNEL:
             required += RC2_TESTS
             if desktop == 'kde':
                 required += RC2_KDE_TESTS
+        if expected_channel == CURRENT_CHANNEL:
+            required += RC3_TESTS
+            if desktop == 'xfce':
+                required += RC3_XFCE_TESTS
         for test in required:
             if test not in image['tests']:
                 raise ValueError('Falta una prueba requerida para este canal.')
@@ -200,7 +207,7 @@ class Update:
         self.managed = source / 'ayusos/config/managed-packages.json'
         # The maintenance lock/journal are shared, so unfinished RC1 work
         # can never be silently abandoned by RC2. Watermarks are independent.
-        suffix = '-rc2' if channel == CURRENT_CHANNEL else ''
+        suffix = {LEGACY_CHANNEL: '', RC2_CHANNEL: '-rc2', CURRENT_CHANNEL: '-rc3'}[channel]
         self.journal = state / 'update.json'
         self.sequence = state / ('update-sequence' + suffix)
         self.cache = state / ('verified' + suffix + '.json')
@@ -327,7 +334,7 @@ class Update:
         if data.get('channel', LEGACY_CHANNEL) != self.channel:
             raise ValueError('Transacción de otro canal pendiente. Debe recuperarse con el actualizador original.')
         origin_boot = data.get('preparedBootId')
-        if self.channel == CURRENT_CHANNEL and (not isinstance(origin_boot, str)
+        if self.channel != LEGACY_CHANNEL and (not isinstance(origin_boot, str)
                                                  or not BOOT_ID.fullmatch(origin_boot)):
             raise ValueError('Identidad del arranque original ausente en la transacción.')
         phase = data['phase']
@@ -378,7 +385,7 @@ class Update:
         # NixOS exposes /run/booted-system as the closure actually booted.
         # Never stack atop an externally staged generation or stage if that
         # identity is missing or changes during our own transaction.
-        enforce_boot_identity = require_ac and self.channel == CURRENT_CHANNEL
+        enforce_boot_identity = require_ac and self.channel != LEGACY_CHANNEL
         booted, boot_id = self.resolved(self.booted), self.boot_identity()
         if enforce_boot_identity and (not boot_id or booted != old):
             raise ValueError('La identidad del arranque o la generación seleccionada no coincide.')
@@ -448,7 +455,7 @@ class Update:
         info = {}
         try:
             self.recover()
-            if self.channel == CURRENT_CHANNEL and (not self.boot_identity() or self.boot_fallback()):
+            if self.channel != LEGACY_CHANNEL and (not self.boot_identity() or self.boot_fallback()):
                 raise ValueError('Arranque no identificado o recuperación de generación anterior; no se actualiza.')
             if (config.get('channel', LEGACY_CHANNEL) != self.channel
                     or sha(key.read_bytes()) != config['keySha256']
@@ -526,7 +533,7 @@ class Update:
             if not config['autoApply']:
                 self.status('available', **info)
                 return
-            if self.channel == CURRENT_CHANNEL:
+            if self.channel != LEGACY_CHANNEL:
                 profile = self.resolved(self.profile)
                 booted = self.resolved(self.booted)
                 if not profile or not booted:

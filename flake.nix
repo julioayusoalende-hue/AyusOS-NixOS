@@ -176,6 +176,8 @@ CONF
         in
           assert cfg.systemd.timers.ayusos-bazaar.enable;
           assert cfg.systemd.timers.ayusos-default-flatpaks.enable;
+          assert builtins.elem "ayusos-install-default-flatpaks" names;
+          assert !(builtins.elem "ayusos-install-default-flatpaks" (map nixpkgs.lib.getName self.nixosConfigurations."ayusos-${desktop}".config.environment.systemPackages));
           assert cfg.systemd.services.ayusos-default-flatpaks.serviceConfig.RestartSec == "5min";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-default-flatpaks);
           # RC3 development never contacts or trusts the production RC2 channel.
@@ -192,7 +194,7 @@ CONF
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/backup-public.json");
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-update);
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/testing-channel.json");
-          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC3-DEVELOPMENT-${desktop}.iso";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC3-TESTING-${desktop}.iso";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-bazaar);
           assert !self.nixosConfigurations."ayusos-${desktop}".config.nixpkgs.config.allowUnfree;
           assert self.nixosConfigurations."ayusos-${desktop}".config.ayusos.graphics == "auto";
@@ -204,6 +206,10 @@ CONF
           assert bluetoothMatches desktop cfg;
           assert bluetoothMatches desktop self.nixosConfigurations."ayusos-${desktop}".config;
           assert cfg.system.nixos.extraOSReleaseArgs.LOGO == "ayusos";
+          assert cfg.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC3-TESTING";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC3-TESTING";
+          assert cfg.environment.etc ? "xdg/autostart/ayusos-default-flatpaks-notice.desktop";
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "xdg/autostart/ayusos-default-flatpaks-notice.desktop");
           assert !cfg.programs.kde-pim.enable;
           assert builtins.all (name: builtins.elem name names) [ "fastfetch" "btop" "htop" ];
           builtins.unsafeDiscardStringContext cfg.system.build.toplevel.drvPath;

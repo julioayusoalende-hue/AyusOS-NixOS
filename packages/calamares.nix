@@ -17,7 +17,11 @@ in pkgs.calamares-nixos-extensions.overrideAttrs (old: {
       --replace-fail '@AYUSOS_PCI_IDS@' '${pkgs.hwdata}/share/hwdata/pci.ids'
     cp -r ${../installer/modules/ayusos-preflight} modules/ayusos-preflight
     cp -r ${../installer/modules/ayusos-factory} modules/ayusos-factory
+    cp -r ${../installer/modules/ayusos-default-flatpaks} modules/ayusos-default-flatpaks
     chmod -R u+w modules
+    substituteInPlace modules/ayusos-default-flatpaks/main.py \
+      --replace-fail '@AYUSOS_TIMEOUT@' '${pkgs.coreutils}/bin/timeout' \
+      --replace-fail '@AYUSOS_NIXOS_ENTER@' '${pkgs.nixos-enter}/bin/nixos-enter'
     substituteInPlace modules/nixos/main.py modules/ayusos-preflight/main.py modules/ayusos-factory/main.py \
       --replace-fail '@AYUSOS_PAYLOAD@' '${source}'
     PYTHONPATH=${../installer} ${python}/bin/python ${../installer/configure.py} .

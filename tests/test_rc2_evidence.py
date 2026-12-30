@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from verify_testing import verify
+from update_system import RC3_TESTS, RC3_XFCE_TESTS
 
 BASE_TESTS = ('uefi', 'luks2', 'rollback', 'two-disks', 'recovery-keep',
               'recovery-erase', 'resume', 'offline', 'bazaar', 'office')
@@ -52,12 +53,30 @@ class RC2EvidenceTests(unittest.TestCase):
             self.release['images'][de] = dict(sha256=digest, tests={
                 k: {'pass': True, 'sha256': digest, 'evidence': self.proof} for k in keys})
 
-    def sign_and_verify(self):
+    def sign_and_verify(self, channel='RC2-TESTING'):
         manifest = self.root / 'release.json'
         manifest.write_text(json.dumps(self.release))
         subprocess.run(['openssl', 'dgst', '-sha256', '-sign', self.private,
                         '-out', self.root / 'release.sig', manifest], check=True)
-        verify(self.root, self.root, self.public, self.release['commit'], 'RC2-TESTING')
+        verify(self.root, self.root, self.public, self.release['commit'], channel)
+
+    def test_rc3_requires_new_gates_and_exact_names(self):
+        self.release['channel'] = 'RC3-TESTING'
+        for de in ('kde', 'xfce'):
+            old = self.root / ('ayusos-RC2-TESTING-' + de)
+            new = self.root / ('ayusos-RC3-TESTING-' + de)
+            old.rename(new)
+            (new / ('AyusOS-NixOS-RC2-TESTING-' + de + '.iso')).rename(new / ('AyusOS-NixOS-RC3-TESTING-' + de + '.iso'))
+        with self.assertRaises((ValueError, KeyError)):
+            self.sign_and_verify('RC3-TESTING')
+        for de in ('kde', 'xfce'):
+            rec = self.release['images'][de]
+            for k in RC3_TESTS + (RC3_XFCE_TESTS if de == 'xfce' else ()):
+                rec['tests'][k] = {'pass': True, 'sha256': rec['sha256'], 'evidence': self.proof}
+        self.sign_and_verify('RC3-TESTING')
+        self.release['images']['xfce']['tests'].pop('flatpak-default-apps')
+        with self.assertRaises((ValueError, KeyError)):
+            self.sign_and_verify('RC3-TESTING')
 
     def test_exact_rc2_gate(self):
         self.sign_and_verify()

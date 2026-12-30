@@ -12,8 +12,24 @@ let
   };
   defaultFlatpaks = pkgs.writeShellApplication {
     name = "ayusos-install-default-flatpaks";
-    runtimeInputs = [ pkgs.flatpak pkgs.gawk ];
+    runtimeInputs = [ pkgs.flatpak pkgs.gawk pkgs.coreutils ];
     text = builtins.readFile ../scripts/install-default-flatpaks.sh;
+  };
+  pendingFlatpaks = pkgs.writeShellApplication {
+    name = "ayusos-default-flatpaks-notice";
+    runtimeInputs = [ pkgs.libnotify pkgs.coreutils ];
+    text = ''
+      if [[ ! -f /var/lib/ayusos/default-flatpaks-pending || -f /var/lib/ayusos/default-flatpaks-installed ]]; then
+        exit 0
+      fi
+      cache="''${XDG_CACHE_HOME:-$HOME/.cache}/ayusos"
+      mkdir -p -- "$cache"
+      if [[ ! -f "$cache/default-flatpaks-pending-notified" ]]; then
+        if notify-send --app-name=AyusOS "Aplicaciones Flatpak pendientes" "qBittorrent e ISO Image Writer se descargarán al recuperar la conexión. No tienes que hacer nada."; then
+          : > "$cache/default-flatpaks-pending-notified"
+        fi
+      fi
+    '';
   };
   update = pkgs.writeShellApplication {
     name = "ayusos-update";
@@ -39,8 +55,8 @@ in {
         && builtins.hashString "sha256" channel.publicKey == channel.keySha256
         && builtins.isInt channel.minSequence && channel.minSequence > 0
         && builtins.isBool (channel.autoApply or false)
-        && builtins.elem channel.channel [ "RC2-TESTING" ];
-      message = "Revisa la identidad, URL, clave pública y secuencia del canal RC2 TESTING.";
+        && builtins.elem channel.channel [ "RC3-TESTING" ];
+      message = "Revisa la identidad, URL, clave pública y secuencia del canal RC3 TESTING.";
     };
     environment.etc = lib.optionalAttrs (channel != null) {
       "ayusos/update-public.pem".text = channel.publicKey;
@@ -48,6 +64,14 @@ in {
         inherit (channel) channel url keySha256 minSequence;
         autoApply = cfg.autoApply;
       };
+    } // {
+      "xdg/autostart/ayusos-default-flatpaks-notice.desktop".text = ''
+        [Desktop Entry]
+        Type=Application
+        Name=Estado de aplicaciones Flatpak
+        Exec=${pendingFlatpaks}/bin/ayusos-default-flatpaks-notice
+        NoDisplay=true
+      '';
     };
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     nix.settings.auto-optimise-store = true;
@@ -79,6 +103,9 @@ in {
         Nice = 15;
       };
     };
+    # Calamares uses this same target system package; the timer retries
+    # only unfinished provisioning. The live profile does not import it.
+    environment.systemPackages = [ defaultFlatpaks pendingFlatpaks ];
     # Keep provision separate from Bazar: it may already be installed or removed.
     # No live download, no graphical-login dependency, retry missed installs.
     systemd.timers.ayusos-default-flatpaks = {
@@ -116,7 +143,7 @@ in {
         "/etc/ayusos/update-public.pem"
         "/etc/ayusos/testing-channel.json"
       ];
-      description = "Comprobar y preparar actualizaciones del canal RC2 TESTING de AyusOS";
+      description = "Comprobar y preparar actualizaciones del canal RC3 TESTING de AyusOS";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       serviceConfig = {

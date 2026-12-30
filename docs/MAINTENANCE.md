@@ -4,7 +4,7 @@ En el sistema instalado, Calamares activa `ayusos.maintenance.enable`.
 La sesión live no ejecuta actualizaciones de sistema ni de Flatpak por temporizador.
 
 - El temporizador diario persistente consulta el canal HTTPS configurado.
-  La RC2 usa un canal dedicado, con `autoApply` activado por defecto: solo
+  La RC3 candidata tiene canal desactivado. Cuando se configure uno propio y firmado, con `autoApply` habilitado solo
   prepara revisiones firmadas, aprobadas y compatibles, siempre con alimentación
   de red. En batería comprueba el canal pero no aplica cambios. No activa
   la nueva generación ni reinicia el equipo por sí mismo. Puede mantenerse
@@ -17,7 +17,7 @@ La sesión live no ejecuta actualizaciones de sistema ni de Flatpak por temporiz
   Ante cambios externos incompatibles conserva el registro y bloquea la
   limpieza. Si el cargador queda inutilizable hará falta recuperación externa.
   Esto no detecta automáticamente fallos de arranque del nuevo kernel. Si se arranca deliberadamente otra generación
-  desde GRUB tras preparar una revisión, RC2 detecta que el arranque no coincide
+  desde GRUB tras preparar una revisión, el actualizador detecta que el arranque no coincide
   con el objetivo y bloquea nuevas preparaciones automáticas. No vuelve a sugerir
   reiniciar hacia esa generación; un administrador debe revisar la causa y
   reconciliar el perfil con una generación conocida correcta.
@@ -39,14 +39,9 @@ Consulta [configuración y restauración de backups](BACKUPS.md) antes de activa
 una copia; conservar y probar una copia independiente es responsabilidad del
 usuario. Las instantáneas locales no protegen de un fallo físico del disco.
 
-## Configurar RC2 TESTING antes de compilar
+## Configurar RC3 TESTING después de la validación independiente
 
-La candidata RC2 en preparación incluye en `config/testing-channel.json` la identidad
-`RC2-TESTING`, una URL HTTPS independiente de RC1, su **clave pública** PEM
-fijada, con secuencia mínima 1 y `autoApply: true`. No se reutiliza el canal,
-el registro de secuencias ni la aprobación de las imágenes RC1. Antes de
-publicar RC2 se debe servir una entrega inicial firmada y pendiente de aprobación
-en `rc2-channel`; no se publica desde esta rama de trabajo. Para crear una compilación propia, obtén por un medio de confianza
+La candidata RC3 en preparación fija `config/testing-channel.json` en `null`: no usa ningún canal ni clave de producción. Si se autoriza más adelante, su identidad es `RC3-TESTING`, URL HTTPS y clave pública propias y secuencia nueva. No reutiliza el canal, el registro de secuencias ni la aprobación de RC1 o RC2. Una futura entrega inicial debe estar firmada y pendiente de aprobación en una rama aparte; no se publica desde esta rama de trabajo. Para crear una compilación propia, obtén por un medio de confianza
 la clave pública de tu canal y confirma su SHA-256 con el responsable de la firma.
 Mantén fuera del proyecto todas las claves privadas. El contenido del proyecto
 viaja en la ISO. Un valor `null` desactiva el canal.
@@ -63,9 +58,9 @@ from pathlib import Path
 pem = Path(os.environ["AYUSOS_PEM"]).read_bytes()
 if not pem.startswith(b"-----BEGIN PUBLIC KEY-----") or hashlib.sha256(pem).hexdigest() != os.environ["AYUSOS_PIN"]:
     raise SystemExit("Clave pública o huella incorrecta")
-cfg = dict(channel="RC2-TESTING", url=os.environ["AYUSOS_URL"], publicKey=pem.decode("ascii"),
+cfg = dict(channel="RC3-TESTING", url=os.environ["AYUSOS_URL"], publicKey=pem.decode("ascii"),
            keySha256=os.environ["AYUSOS_PIN"], minSequence=int(os.environ["AYUSOS_MIN"]),
-           autoApply=True)
+           autoApply=False)
 Path("config/testing-channel.json").write_text(json.dumps(cfg, indent=2) + "\n")
 PY
 ```
@@ -106,15 +101,15 @@ hardware queda fuera del canal. Conserva los ajustes locales en módulos propios
 En el sistema instalado, `sudo systemctl start ayusos-update.service` lanza
 la comprobación con la política configurada. Consulta el registro con
 `journalctl -u ayusos-update.service` y el último estado con
-`sudo cat /var/lib/ayusos/check-rc2.json`. El cliente conserva el último par
-verificado en `verified-rc2.json` y la secuencia aplicada en `update-sequence-rc2`.
+`sudo cat /var/lib/ayusos/check-rc3.json`. El cliente conserva el último par
+verificado en `verified-rc3.json` y la secuencia aplicada en `update-sequence-rc3`.
 El escritorio consulta exclusivamente el estado público y saneado `update-notice.json`,
 sin credenciales ni datos de configuración. La identidad pública de arranque evita
 que un aviso antiguo sugiera reiniciar tras una recuperación mediante GRUB. La
 huella de la generación validada se vuelve a comprobar antes y después de
 confirmar el reinicio, para no arrancar una generación distinta preparada
 manualmente.
-No elimines el estado para resolver errores. Un registro transaccional RC1 existente
-no se interpreta ni borra desde RC2: debe reconciliarse con la herramienta RC1 antes
+No elimines el estado para resolver errores. Un registro transaccional RC1 o RC2 existente
+no se interpreta ni borra desde RC3: debe reconciliarse con la herramienta original antes
 de migrar. Tras restaurar el sistema de fábrica vuelve a aplicar
 el mínimo incluido en la imagen. No existe contador externo a ese disco.
