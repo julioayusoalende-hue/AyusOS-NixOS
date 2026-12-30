@@ -87,9 +87,15 @@ in pkgs.testers.runNixOSTest {
         client.succeed(as_user("SANE_CONFIG_DIR=/tmp/rc3-sane LD_LIBRARY_PATH=/etc/sane-libs scanimage -d test:0 --resolution 25 --format=pnm -x 20 -y 20 > /home/rc3test/virtual-scan.pnm"))
         client.succeed("test $(stat -c %s /home/rc3test/virtual-scan.pnm) -gt 100")
         client.succeed(as_user("systemd-run --user --collect " + display_args + " --unit rc3-scanner --setenv=SANE_CONFIG_DIR=/tmp/rc3-sane --setenv=LD_LIBRARY_PATH=/etc/sane-libs ${scanner}"))
-        client.wait_until_succeeds("pgrep -u rc3test -x ${scanner}")
-        client.sleep(3)
-        client.screenshot("native-scanner")
+        # Nix wraps the executable; comm can differ from its public command.
+        # Check the exact user service and actual visible UI, not pgrep -x.
+        client.wait_until_succeeds(as_user("systemctl --user is-active rc3-scanner.service"), timeout=datetime.timedelta(seconds=45))
+        print("SCANNER_NATIVE_PROCESS", client.succeed(as_user("pid=$(systemctl --user show rc3-scanner.service -p MainPID --value); test \"$pid\" -gt 0; readlink \"/proc/$pid/exe\"")))
+        try:
+            client.wait_for_text(r"Skanlite|Esc.ner|[Dd]igitalizar|[Ee]scanear|[Ss]can|[Dd]ocumentos|[Dd]ispositivo", timeout=datetime.timedelta(seconds=90))
+        finally:
+            client.screenshot("native-scanner")
+            print("SCANNER_SCREEN_OCR", client.get_screen_text())
         client.succeed(as_user("systemctl --user stop rc3-scanner.service"))
 
     with subtest("Actual authenticated native SMB file-manager entry point"):
@@ -107,9 +113,12 @@ in pkgs.testers.runNixOSTest {
 
     with subtest("Actual Thunderbird Spanish initial UI"):
         client.succeed(as_user("mkdir -p /home/rc3test/tb-probe; systemd-run --user --collect " + display_args + " --unit rc3-thunderbird thunderbird --offline --no-remote --profile /home/rc3test/tb-probe"))
-        client.wait_until_succeeds("pgrep -u rc3test thunderbird")
-        client.wait_for_text(r"[Cc]orreo|[Cc]uenta|[Cc]onfigura", timeout=datetime.timedelta(minutes=3))
-        client.screenshot("native-thunderbird-es")
+        client.wait_until_succeeds(as_user("systemctl --user is-active rc3-thunderbird.service"), timeout=datetime.timedelta(seconds=45))
+        try:
+            client.wait_for_text(r"[Cc]orreo|[Cc]uenta|[Cc]onfigura", timeout=datetime.timedelta(minutes=2))
+        finally:
+            client.screenshot("native-thunderbird-es")
+            print("THUNDERBIRD_SCREEN_OCR", client.get_screen_text())
         client.succeed("python3 -c 'import json; d=json.load(open(\"/home/rc3test/tb-probe/extensions.json\")); assert any(x.get(\"id\")==\"langpack-es-ES@thunderbird.mozilla.org\" and x.get(\"active\") and not x.get(\"appDisabled\") for x in d[\"addons\"])'")
         client.succeed(as_user("systemctl --user stop rc3-thunderbird.service"))
   '';
