@@ -3,9 +3,9 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**Objetivo RC1 TESTING.** Las imágenes visuales pre-RC1 anteriores siguen siendo de prueba. Se ha probado la instalación de ambas ediciones en
-máquinas virtuales UEFI. Quedan pendientes las pruebas de hardware real,
-especialmente de gráficos NVIDIA y Bluetooth.
+**RC1 TESTING publicada (no estable).** [Descarga KDE Plasma o Xfce y sus sumas SHA-256](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING). Las dos ISO originales del commit `50272c62e7a6dc7d32bf3086b753b0b5d8757c18` han superado diez pruebas cada una en máquinas virtuales UEFI: instalación, cifrado, rollback, protección de otro disco, ambos modos de fábrica, reanudación, funcionamiento sin red, Bazar y LibreOffice Writer. No son las compilaciones de CI con hashes distintos. Quedan pendientes pruebas de hardware real, especialmente gráficos NVIDIA y Bluetooth. Recomendamos probar primero en una VM.
+
+[Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki)
 
 | KDE Plasma | Xfce |
 | --- | --- |
@@ -79,14 +79,11 @@ Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados pa
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-El canal RC1 TESTING consulta entregas HTTPS firmadas cuando se configura su
-URL y clave pública. Por defecto solo comprueba. Preparar una generación exige
+La RC1 oficial lleva configurada la URL HTTPS del canal TESTING y su clave pública fijada. Por defecto solo comprueba. Preparar una generación exige
 aprobación firmada y habilitar la instalación automática. Flatpak mantiene sus
 propios temporizadores. Incluye limpieza de generaciones, scrub, instantáneas y
 soporte de backups cifrados con Restic. **Los backups externos necesitan un
-destino y credenciales reales; no están activos sin configurarlos.** No hay aún
-un canal propio de actualizaciones escalonadas ni rollback automático por fallo
-de arranque.
+destino y credenciales reales; no están activos sin configurarlos.** El canal actual aún no distribuye módulos ni servicios arbitrarios; el aviso inicial firmado no aprueba ninguna actualización. No hay rollback automático por fallo de arranque.
 
 [Detalles del mantenimiento y copias](docs/MAINTENANCE.md).
 
@@ -98,8 +95,7 @@ que protege la generación original.
 
 La interfaz ofrece:
 
-1. Restaurar el sistema conservando **todo el perfil personal**, incluidos
-   documentos, correo, preferencias y aplicaciones instaladas solo para el usuario.
+1. Restaurar el sistema conservando **los archivos de las carpetas personales**, incluidos documentos, preferencias y datos que se encuentren en ellas. La restauración vuelve a las cuentas iniciales: las cuentas añadidas después de instalar pueden dejar de existir, aunque sus archivos, propietarios y permisos se conservan. Se necesita recuperar el acceso de esas cuentas. Haz copia externa antes de restaurar.
 2. Restaurar también las carpetas personales a su estado inicial, eliminando
    los datos añadidos desde la instalación.
 
