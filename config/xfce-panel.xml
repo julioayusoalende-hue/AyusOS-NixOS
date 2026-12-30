@@ -46,6 +46,8 @@
       <property name="style" type="uint" value="0"/>
     </property>
     <property name="plugin-5" type="string" value="systray">
+      <!-- Automatic: follow the panel icon size, as PulseAudio does. -->
+      <property name="icon-size" type="int" value="0"/>
       <property name="square-icons" type="bool" value="true"/>
       <property name="single-row" type="bool" value="true"/>
     </property>

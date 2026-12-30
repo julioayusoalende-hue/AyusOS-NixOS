@@ -77,6 +77,10 @@ class XfceLayoutTests(unittest.TestCase):
         menu = prop(plugins, "plugin-2")
         self.assertEqual(cfg_value(menu, "button-icon", "string"), "ayusos-inicio")
         self.assertEqual(cfg_value(menu, "show-button-title", "bool"), "false")
+        tray = prop(plugins, "plugin-5")
+        # Xfce 4.20.8 icon-size=0 follows the global panel icon size,
+        # exactly the size used by PulseAudio 0.5.1. No fixed-size override.
+        self.assertEqual(cfg_value(tray, "icon-size", "int"), "0")
         clock = prop(plugins, "plugin-7")
         self.assertEqual(cfg_value(clock, "mode", "uint"), "2")
         self.assertEqual(cfg_value(clock, "digital-layout", "uint"), "1")
