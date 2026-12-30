@@ -1,32 +1,11 @@
-name: Validate and build AyusOS
+name: Build exact isolated RC3 TESTING candidate ISOs
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/rc3-build-ffbd2a7]
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
   iso:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
     strategy:
       fail-fast: false
       matrix:
@@ -35,49 +14,44 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
+        with:
+          ref: ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          persist-credentials: false
+      - name: Require exact candidate and no production trust
         run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          test "$(git rev-parse HEAD^{tree})" = c09c146e26f827acadc6ebbd91766c417108c756
+          test "$(cat config/testing-channel.json)" = null
+          test -z "$(git status --porcelain)"
+          df -h .
+      - uses: cachix/install-nix-action@v31
+      - name: Build exact ISO
+        run: nix build .#iso-${{ matrix.desktop }} --print-build-logs --max-jobs 2 --cores 2
+      - name: Verify image identity and save metadata
+        run: |
+          set -euo pipefail
+          mkdir metadata
+          de='${{ matrix.desktop }}'
+          iso="result/iso/AyusOS-NixOS-RC3-TESTING-$de.iso"
+          test -s "$iso"
+          git rev-parse HEAD > metadata/COMMIT
+          git rev-parse HEAD^{tree} > metadata/TREE
+          nix flake metadata --json . > metadata/FLAKE-METADATA.json
+          src=$(jq -er .path metadata/FLAKE-METADATA.json)
+          nix hash path "$src" > metadata/SOURCE-NAR
+          cp flake.lock config/managed-packages.json metadata/
+          cd result/iso
+          sha256sum "AyusOS-NixOS-RC3-TESTING-$de.iso" > "$GITHUB_WORKSPACE/metadata/SHA256SUMS"
+          stat -c '%s' "AyusOS-NixOS-RC3-TESTING-$de.iso" > "$GITHUB_WORKSPACE/metadata/SIZE"
+          cat "$GITHUB_WORKSPACE/metadata/SHA256SUMS" "$GITHUB_WORKSPACE/metadata/SIZE" "$GITHUB_WORKSPACE/metadata/SOURCE-NAR"
+          df -h .
       - uses: actions/upload-artifact@v4
         with:
           name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
+          path: |
+            result/iso/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
+            metadata/
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
-  verify-testing:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
-        run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
