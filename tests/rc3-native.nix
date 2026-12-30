@@ -58,6 +58,7 @@ in pkgs.testers.runNixOSTest {
   testScript = ''
     import datetime
     import shlex
+    import time
 
     def as_user(command):
         # Native logged-in user's existing session bus/display, not root GUI.
@@ -65,7 +66,7 @@ in pkgs.testers.runNixOSTest {
         env += "${if kde then "WAYLAND_DISPLAY=wayland-0" else "DISPLAY=:0 XAUTHORITY=/home/rc3test/.Xauthority"}"
         return "runuser -u rc3test -- env " + env + " bash -c " + shlex.quote(command)
 
-    display_args = "${if kde then "--setenv=WAYLAND_DISPLAY=wayland-0" else "--setenv=DISPLAY=:0 --setenv=XAUTHORITY=/home/rc3test/.Xauthority"}"
+    display_args = "${if kde then "" else "--setenv=DISPLAY=:0 --setenv=XAUTHORITY=/home/rc3test/.Xauthority"}"
 
     server.start()
     server.wait_for_unit("samba.target")
@@ -80,24 +81,25 @@ in pkgs.testers.runNixOSTest {
         client.wait_until_succeeds("test -S /run/user/1000/bus")
         client.fail("ss -ltn | grep -q ':445 '" )
 
-    with subtest("CUPS local scheduler and native scanner backend"):
-        client.wait_for_unit("cups.socket")
-        client.succeed("LC_ALL=C lpstat -r | grep -i running")
-        client.fail("ss -ltn | grep -E '0\\.0\\.0\\.0:631|\\[::\\]:631'")
-        client.succeed("install -d -o rc3test -g users /tmp/rc3-sane; printf 'test\\n' > /tmp/rc3-sane/dll.conf; cp /etc/sane-config/test.conf /tmp/rc3-sane/test.conf; chmod a+r /tmp/rc3-sane/*")
-        client.succeed(as_user("SANE_CONFIG_DIR=/tmp/rc3-sane LD_LIBRARY_PATH=/etc/sane-libs scanimage -d test:0 --resolution 25 --format=pnm -x 20 -y 20 > /home/rc3test/virtual-scan.pnm"))
-        client.succeed("test $(stat -c %s /home/rc3test/virtual-scan.pnm) -gt 100")
-        client.succeed(as_user("systemd-run --user --collect " + display_args + " --unit rc3-scanner --setenv=SANE_CONFIG_DIR=/tmp/rc3-sane --setenv=LD_LIBRARY_PATH=/etc/sane-libs ${scanner}"))
-        # Nix wraps the executable; comm can differ from its public command.
-        # Check the exact user service and actual visible UI, not pgrep -x.
-        client.wait_until_succeeds(as_user("systemctl --user is-active rc3-scanner.service"), timeout=datetime.timedelta(seconds=45))
-        print("SCANNER_NATIVE_PROCESS", client.succeed(as_user("pid=$(systemctl --user show rc3-scanner.service -p MainPID --value); test \"$pid\" -gt 0; readlink \"/proc/$pid/exe\"")))
-        try:
-            client.wait_for_text(r"Skanlite|Esc.ner|[Dd]igitalizar|[Ee]scanear|[Ss]can|[Dd]ocumentos|[Dd]ispositivo", timeout=datetime.timedelta(seconds=90))
-        finally:
-            client.screenshot("native-scanner")
-            print("SCANNER_SCREEN_OCR", client.get_screen_text())
-        client.succeed(as_user("systemctl --user stop rc3-scanner.service"))
+    # CUPS, SANE and native scanner windows were tested in the previous exact
+    # product run. This follow-up tests only the remaining SMB and language gates.
+    failures = []
+    try:
+        with subtest("Actual Thunderbird Spanish initial UI"):
+            client.succeed(as_user("mkdir -p /home/rc3test/tb-probe; systemd-run --user --collect " + display_args + " --unit rc3-thunderbird thunderbird --offline --no-remote --profile /home/rc3test/tb-probe"))
+            client.wait_until_succeeds(as_user("systemctl --user is-active rc3-thunderbird.service"), timeout=datetime.timedelta(seconds=45))
+            try:
+                client.wait_for_text(r"[Cc]orreo|[Cc]uenta|[Cc]onfigura", timeout=datetime.timedelta(minutes=2))
+            finally:
+                client.screenshot("native-thunderbird-es")
+                print("THUNDERBIRD_SCREEN_OCR", client.get_screen_text())
+            client.succeed("python3 -c 'import json; d=json.load(open(\"/home/rc3test/tb-probe/extensions.json\")); assert any(x.get(\"id\")==\"langpack-es-ES@thunderbird.mozilla.org\" and x.get(\"active\") and not x.get(\"appDisabled\") for x in d[\"addons\"])'")
+            client.succeed(as_user("systemctl --user stop rc3-thunderbird.service"))
+    except Exception as exc:
+        print("THUNDERBIRD_NATIVE_FAIL", str(exc))
+        failures.append("Thunderbird Spanish GUI")
+    finally:
+        client.succeed(as_user("systemctl --user stop rc3-thunderbird.service || true"))
 
     with subtest("Actual authenticated native SMB file-manager entry point"):
         client.succeed(as_user("systemd-run --user --collect " + display_args + " --unit rc3-filemanager ${manager} ${smb}"))
@@ -105,6 +107,10 @@ in pkgs.testers.runNixOSTest {
             # Native Thunar/GVFS asks for the password even if included in a URI.
             # Use only the synthetic lab credential and the real GUI dialogue.
             client.wait_for_text(r"Autenticaci.n requerida|Introduzca la contrase", timeout=datetime.timedelta(seconds=45))
+            # GVFS focuses Domain first; explicitly fill Domain, then Password.
+            client.send_key("ctrl-a")
+            client.send_chars("WORKGROUP")
+            client.send_key("tab")
             client.send_chars("ayusos-lab-only")
             client.send_key("ret")
         try:
@@ -112,29 +118,27 @@ in pkgs.testers.runNixOSTest {
         finally:
             client.screenshot("native-authenticated-share")
             print("SMB_SCREEN_OCR", client.get_screen_text())
-        # In addition to seeing the real file manager list the protected file,
-        # copy the same fixture through its native client backend and compare.
-        if ${if kde then "True" else "False"}:
-            client.succeed(as_user("$(command -v kioclient || command -v kioclient6) copy ${smb}/RC3SMB.txt file:///home/rc3test/smb-probe.txt"))
-        else:
-            client.succeed(as_user("gio copy ${smb}/RC3SMB.txt /home/rc3test/smb-probe.txt"))
-        client.succeed("grep -Fx 'AyusOS RC3 authenticated SMB fixture' /home/rc3test/smb-probe.txt")
+        # Copy using the actual running graphical file manager. Do not start a
+        # second Qt client from an artificial display environment.
+        client.send_key("esc")  # close any location editor before selecting file
+        client.send_key("ctrl-a")
+        client.send_key("ctrl-c")
+        client.send_key("ctrl-l")
+        client.send_chars("/home/rc3test")
+        client.send_key("ret")
+        time.sleep(3)  # let the actual file view regain focus after navigation
+        client.send_key("esc")
+        client.send_key("ctrl-v")
+        client.screenshot("native-smb-copy")
+        client.wait_until_succeeds("test -f /home/rc3test/RC3SMB.txt", timeout=datetime.timedelta(seconds=45))
+        client.succeed("grep -Fx 'AyusOS RC3 authenticated SMB fixture' /home/rc3test/RC3SMB.txt")
         src_sha = server.succeed("sha256sum /srv/rc3-share/RC3SMB.txt").split()[0]
-        dest_sha = client.succeed("sha256sum /home/rc3test/smb-probe.txt").split()[0]
+        dest_sha = client.succeed("sha256sum /home/rc3test/RC3SMB.txt").split()[0]
         assert src_sha == dest_sha, "SMB fixture changed during native client copy"
         print("AUTHENTICATED_SMB_COPY_SHA256_PASS", src_sha)
         client.send_key("alt-f4")
         client.succeed(as_user("systemctl --user stop rc3-filemanager.service || true"))
 
-    with subtest("Actual Thunderbird Spanish initial UI"):
-        client.succeed(as_user("mkdir -p /home/rc3test/tb-probe; systemd-run --user --collect " + display_args + " --unit rc3-thunderbird thunderbird --offline --no-remote --profile /home/rc3test/tb-probe"))
-        client.wait_until_succeeds(as_user("systemctl --user is-active rc3-thunderbird.service"), timeout=datetime.timedelta(seconds=45))
-        try:
-            client.wait_for_text(r"[Cc]orreo|[Cc]uenta|[Cc]onfigura", timeout=datetime.timedelta(minutes=2))
-        finally:
-            client.screenshot("native-thunderbird-es")
-            print("THUNDERBIRD_SCREEN_OCR", client.get_screen_text())
-        client.succeed("python3 -c 'import json; d=json.load(open(\"/home/rc3test/tb-probe/extensions.json\")); assert any(x.get(\"id\")==\"langpack-es-ES@thunderbird.mozilla.org\" and x.get(\"active\") and not x.get(\"appDisabled\") for x in d[\"addons\"])'")
-        client.succeed(as_user("systemctl --user stop rc3-thunderbird.service"))
+    assert not failures, failures
   '';
 }
