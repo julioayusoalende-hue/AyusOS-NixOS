@@ -5,7 +5,8 @@ let
   manager = if kde then "dolphin" else "thunar";
   scanner = if kde then "skanlite" else "simple-scan";
   # This is a disposable test-only credential for a private VM share.
-  smb = "smb://rc3share:ayusos-lab-only@server/ayusos";
+  # KIO accepts an explicit URI password; GVFS deliberately prompts instead.
+  smb = if kde then "smb://rc3share:ayusos-lab-only@server/ayusos" else "smb://rc3share@server/ayusos";
 in pkgs.testers.runNixOSTest {
   name = "ayusos-rc3-native-${desktop}";
   enableOCR = true;
@@ -68,7 +69,7 @@ in pkgs.testers.runNixOSTest {
 
     server.start()
     server.wait_for_unit("samba.target")
-    server.succeed("install -d -m755 /srv/rc3-share; printf 'AyusOS RC3 authenticated SMB fixture\\n' > /srv/rc3-share/AYUSOS-SMB-TEST.txt; chmod 644 /srv/rc3-share/AYUSOS-SMB-TEST.txt; printf 'ayusos-lab-only\\nayusos-lab-only\\n' | smbpasswd -s -a rc3share")
+    server.succeed("install -d -m755 /srv/rc3-share; printf 'AyusOS RC3 authenticated SMB fixture\\n' > /srv/rc3-share/RC3SMB.txt; chmod 644 /srv/rc3-share/RC3SMB.txt; printf 'ayusos-lab-only\\nayusos-lab-only\\n' | smbpasswd -s -a rc3share")
     client.start()
     with subtest("Installed native session"):
         if ${if kde then "True" else "False"}:
@@ -100,16 +101,30 @@ in pkgs.testers.runNixOSTest {
 
     with subtest("Actual authenticated native SMB file-manager entry point"):
         client.succeed(as_user("systemd-run --user --collect " + display_args + " --unit rc3-filemanager ${manager} ${smb}"))
-        client.wait_for_text(r"AYUSOS.*SMB.*TEST", timeout=datetime.timedelta(minutes=3))
-        client.screenshot("native-authenticated-share")
+        if not ${if kde then "True" else "False"}:
+            # Native Thunar/GVFS asks for the password even if included in a URI.
+            # Use only the synthetic lab credential and the real GUI dialogue.
+            client.wait_for_text(r"Autenticaci.n requerida|Introduzca la contrase", timeout=datetime.timedelta(seconds=45))
+            client.send_chars("ayusos-lab-only")
+            client.send_key("ret")
+        try:
+            client.wait_for_text(r"(?i)RC3.?SMB", timeout=datetime.timedelta(seconds=90))
+        finally:
+            client.screenshot("native-authenticated-share")
+            print("SMB_SCREEN_OCR", client.get_screen_text())
         # In addition to seeing the real file manager list the protected file,
         # copy the same fixture through its native client backend and compare.
         if ${if kde then "True" else "False"}:
-            client.succeed(as_user("$(command -v kioclient || command -v kioclient6) copy ${smb}/AYUSOS-SMB-TEST.txt file:///home/rc3test/smb-probe.txt"))
+            client.succeed(as_user("$(command -v kioclient || command -v kioclient6) copy ${smb}/RC3SMB.txt file:///home/rc3test/smb-probe.txt"))
         else:
-            client.succeed(as_user("gio copy ${smb}/AYUSOS-SMB-TEST.txt /home/rc3test/smb-probe.txt"))
+            client.succeed(as_user("gio copy ${smb}/RC3SMB.txt /home/rc3test/smb-probe.txt"))
         client.succeed("grep -Fx 'AyusOS RC3 authenticated SMB fixture' /home/rc3test/smb-probe.txt")
-        client.succeed(as_user("systemctl --user stop rc3-filemanager.service"))
+        src_sha = server.succeed("sha256sum /srv/rc3-share/RC3SMB.txt").split()[0]
+        dest_sha = client.succeed("sha256sum /home/rc3test/smb-probe.txt").split()[0]
+        assert src_sha == dest_sha, "SMB fixture changed during native client copy"
+        print("AUTHENTICATED_SMB_COPY_SHA256_PASS", src_sha)
+        client.send_key("alt-f4")
+        client.succeed(as_user("systemctl --user stop rc3-filemanager.service || true"))
 
     with subtest("Actual Thunderbird Spanish initial UI"):
         client.succeed(as_user("mkdir -p /home/rc3test/tb-probe; systemd-run --user --collect " + display_args + " --unit rc3-thunderbird thunderbird --offline --no-remote --profile /home/rc3test/tb-probe"))
