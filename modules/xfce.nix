@@ -38,6 +38,7 @@ in {
   environment.systemPackages = with pkgs; [
     atril xarchiver greybird xfce4-docklike-plugin
     (import ../packages/bazaar-panel.nix { inherit pkgs; desktop = "xfce"; })
+    (import ../packages/xfce-balance-spacer.nix { inherit pkgs; })
   ];
   programs.thunar.plugins = [
     # Thunar looks for the adapter under the plugin's own libexec directory.

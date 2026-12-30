@@ -21,11 +21,14 @@ El canal RC1, las ISO y sus manifiestos firmados no se modifican por este trabaj
 - Xfce: panel único inferior de 44 px, ancho completo, siempre visible;
   lanzador AyusOS y tareas por iconos (Docklike), accesos Thunar, Terminal de
   Xfce, Chromium, Thunderbird, LibreOffice, Bazar y Preferencias; bandeja,
-  sonido, reloj con fecha y mostrar escritorio a la derecha. Los iconos de
-  red, Bluetooth y sonido siguen el tamaño automático del panel (32 px
-  inicialmente), verificando su equilibrio visual. Dos separadores
-  elásticos aproximan el grupo centrado; no se imita el efecto flotante de
-  Plasma mediante scripts. Verificar los siete accesos y el diálogo GTK de
+  sonido, reloj con fecha y mostrar escritorio a la derecha. Los indicadores
+  de red y Bluetooth usan 22 px y el tema reduce únicamente el icono de
+  audio, conservando el tamaño de los lanzadores (32 px). Un pequeño separador
+  nativo independiente, removible desde preferencias del panel, compensa la
+  anchura de la bandeja inicial para centrar los accesos. Su anchura de 190 px
+  se escala con el tamaño del panel y puede ajustarse con la propiedad
+  Xfconf `width-at-44`; si aparecen más indicadores, el centrado puede variar.
+  No se modifica Xfce ni se imita el efecto flotante de Plasma mediante scripts. Verificar los siete accesos y el diálogo GTK de
   Bazar en Live y en una cuenta nueva, cambio manual y persistencia al reiniciar;
   comprobar que una cuenta existente no pierde su disposición.
 - Animaciones de Plasma: una marca antes del extremo instantáneo (penúltima

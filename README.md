@@ -70,7 +70,9 @@ la instalación, los indicadores inferiores permiten cambiar de consejo.
 - Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal.
   En esta revisión, prepara un panel inferior único de 44 px, menú AyusOS,
   tareas mediante iconos y accesos equivalentes a KDE (Thunar y Terminal de Xfce),
-  bandeja, reloj y mostrar escritorio. Los perfiles existentes conservan sus ajustes.
+  bandeja compacta, reloj y mostrar escritorio. El separador de equilibrio
+  nativo centra el grupo inicial y es removible desde las preferencias del panel.
+  Los perfiles existentes conservan sus ajustes.
   El panel nativo de Xfce no reproduce literalmente el efecto flotante de Plasma.
 - SDDM y LightDM usan Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
   GTK 4/libadwaita y el acabado completo necesitan pruebas gráficas.

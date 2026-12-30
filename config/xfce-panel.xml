@@ -19,6 +19,7 @@
       <property name="enable-struts" type="bool" value="true"/>
       <property name="background-style" type="uint" value="0"/>
       <property name="plugin-ids" type="array">
+        <value type="int" value="9"/>
         <value type="int" value="1"/>
         <value type="int" value="2"/>
         <value type="int" value="3"/>
@@ -31,6 +32,9 @@
     </property>
   </property>
   <property name="plugins" type="empty">
+    <property name="plugin-9" type="string" value="ayusos-balance-spacer">
+      <property name="width-at-44" type="int" value="190"/>
+    </property>
     <property name="plugin-1" type="string" value="separator">
       <property name="expand" type="bool" value="true"/>
       <property name="style" type="uint" value="0"/>
@@ -46,8 +50,8 @@
       <property name="style" type="uint" value="0"/>
     </property>
     <property name="plugin-5" type="string" value="systray">
-      <!-- Automatic: follow the panel icon size, as PulseAudio does. -->
-      <property name="icon-size" type="int" value="0"/>
+      <!-- Compact status icons; the AyusOS GTK theme scales only the audio glyph. -->
+      <property name="icon-size" type="int" value="22"/>
       <property name="square-icons" type="bool" value="true"/>
       <property name="single-row" type="bool" value="true"/>
     </property>

@@ -144,6 +144,7 @@ CONF
           && !builtins.any has [ "discover" "gnome-software" "ayusos-store" "bazaar" ]
           && has "ayusos-bazaar-panel-launcher"
           && has "xfce4-docklike-plugin" == (!kde)
+          && has "ayusos-xfce-balance-spacer" == (!kde)
           && (cfg.environment.etc ? "xdg/xfce4/panel/default.xml") == (!kde)
           && (cfg.environment.etc ? "xdg/xfce4/panel/docklike.rc") == (!kde)
           && (cfg.systemd.user.services ? ayusos-dolphin-trash-defaults) == kde
@@ -210,6 +211,7 @@ CONF
       '';
       branding = self.packages.x86_64-linux.branding;
       bazaar-panel = import ./packages/bazaar-panel.nix { inherit pkgs; };
+      xfce-balance-spacer = import ./packages/xfce-balance-spacer.nix { inherit pkgs; };
       xfce-theme = import ./packages/xfce-theme.nix {
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
       };

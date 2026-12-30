@@ -65,10 +65,10 @@ class XfceLayoutTests(unittest.TestCase):
         root = ET.parse(XML).getroot()
         panel = prop(prop(root, "panels"), "panel-1")
         ids = [x.get("value") for x in prop(panel, "plugin-ids").findall("value")]
-        self.assertEqual(ids, [str(i) for i in range(1, 9)])
+        self.assertEqual(ids, ["9"] + [str(i) for i in range(1, 9)])
         plugins = prop(root, "plugins")
         self.assertEqual([cfg_value(plugins, "plugin-" + i, "string") for i in ids],
-                         ["separator", "applicationsmenu", "docklike", "separator", "systray", "pulseaudio", "clock", "showdesktop"])
+                         ["ayusos-balance-spacer", "separator", "applicationsmenu", "docklike", "separator", "systray", "pulseaudio", "clock", "showdesktop"])
         self.assertEqual(len(plugins.findall("property")), len(ids))
         for i in (1, 4):
             spacer = prop(plugins, f"plugin-{i}")
@@ -78,9 +78,11 @@ class XfceLayoutTests(unittest.TestCase):
         self.assertEqual(cfg_value(menu, "button-icon", "string"), "ayusos-inicio")
         self.assertEqual(cfg_value(menu, "show-button-title", "bool"), "false")
         tray = prop(plugins, "plugin-5")
-        # Xfce 4.20.8 icon-size=0 follows the global panel icon size,
-        # exactly the size used by PulseAudio 0.5.1. No fixed-size override.
-        self.assertEqual(cfg_value(tray, "icon-size", "int"), "0")
+        self.assertEqual(cfg_value(tray, "icon-size", "int"), "22")
+        balance = prop(plugins, "plugin-9")
+        self.assertEqual(cfg_value(balance, "width-at-44", "int"), "190")
+        theme = (ROOT / "packages/xfce-theme.nix").read_text()
+        self.assertIn("#pulseaudio-button image { -gtk-icon-transform: scale(0.6875); }", theme)
         clock = prop(plugins, "plugin-7")
         self.assertEqual(cfg_value(clock, "mode", "uint"), "2")
         self.assertEqual(cfg_value(clock, "digital-layout", "uint"), "1")
@@ -103,6 +105,7 @@ class XfceLayoutTests(unittest.TestCase):
         self.assertIn('environment.etc."xdg/xfce4/panel/default.xml".source = ../config/xfce-panel.xml;', module)
         self.assertIn('environment.etc."xdg/xfce4/panel/docklike.rc".source', module)
         self.assertIn('xfce4-docklike-plugin', module)
+        self.assertIn('import ../packages/xfce-balance-spacer.nix', module)
         self.assertIn('desktop = "xfce"', module)
         # Do not impose channel defaults or overwrite existing user layouts.
         self.assertNotIn('xfce-perchannel-xml/xfce4-panel.xml', module)
@@ -191,8 +194,10 @@ class InstalledXfceTests(unittest.TestCase):
                 desktop.read(path, encoding="utf-8")
                 self.assertEqual(desktop["Desktop Entry"]["Type"], "Application")
                 self.assertTrue(desktop["Desktop Entry"].get("Exec"))
-        for plugin in ("docklike", "pulseaudio"):
+        for plugin in ("docklike", "pulseaudio", "ayusos-balance-spacer"):
             self.assertTrue((share / "xfce4/panel/plugins" / (plugin + ".desktop")).is_file(), plugin)
+        spacer = share.parent / "lib/xfce4/panel/plugins/libayusos-balance-spacer.so"
+        self.assertTrue(spacer.is_file(), spacer)
         apps = share / "icons/AyusOS/128x128/apps"
         self.assertEqual((apps / "org.xfce.thunar.svg").resolve().name, "folder-teal.svg")
         self.assertTrue((apps / "org.xfce.thunar.svg").is_file())

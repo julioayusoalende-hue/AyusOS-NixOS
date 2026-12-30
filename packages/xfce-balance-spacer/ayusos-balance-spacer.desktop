@@ -1,0 +1,10 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=AyusOS Panel Balance Spacer
+Name[es]=Espaciador de equilibrio AyusOS
+Comment=Transparent fixed spacing for the default panel
+Comment[es]=Espacio transparente para centrar los lanzadores del panel
+Icon=preferences-desktop
+X-XFCE-Module=ayusos-balance-spacer
+X-XFCE-Internal=false
+X-XFCE-API=2.0
