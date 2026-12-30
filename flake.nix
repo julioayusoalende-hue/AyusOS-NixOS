@@ -142,7 +142,7 @@ CONF
           && !cfg.services.printing.browsing && !cfg.services.saned.enable && !cfg.hardware.sane.openFirewall
           && cfg.services.system-config-printer.enable
           && builtins.elem "hplip" (map nixpkgs.lib.getName cfg.services.printing.drivers)
-          && builtins.elem "sane-airscan" (map nixpkgs.lib.getName cfg.hardware.sane.extraBackends)
+          && builtins.any (p: toString p == toString pkgs.sane-airscan) cfg.hardware.sane.extraBackends
           && !cfg.services.samba.enable
           && (if kde then has "kio-extras" && has "kio-fuse" && has "print-manager" else cfg.services.gvfs.enable && has "gvfs")
           && has "chromium" && !has "google-chrome"

@@ -9,11 +9,13 @@ let
 in pkgs.testers.runNixOSTest {
   name = "ayusos-rc3-native-${desktop}";
   enableOCR = true;
+  # The real AyusOS modules set nixpkgs.config; test defaults must not lock pkgs.
+  node.pkgsReadOnly = false;
   nodes = {
     client = { lib, ... }: {
       imports = [ (../modules + "/${desktop}.nix") ../modules/maintenance.nix ];
       system.stateVersion = "26.11";
-      users.users.rc3test = { isNormalUser = true; uid = 1000; };
+      users.users.rc3test = { isNormalUser = true; uid = 1000; initialPassword = "rc3-lab-only"; };
       services.displayManager.autoLogin = { enable = true; user = "rc3test"; };
       ayusos.maintenance.enable = true;
       # Isolated VM network: do not contact any public update/Flatpak channel.
