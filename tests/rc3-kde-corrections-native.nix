@@ -123,7 +123,8 @@ pkgs.testers.runNixOSTest {
             assert float(read("Effect-scale", "InScale")) == 0.8
             assert float(read("Effect-scale", "OutScale")) == 0.8
             assert float(read("KDE", "AnimationDurationFactor", "kdeglobals")) == 0.5
-            client.succeed("grep -azFx 'KWIN_EFFECTS_FORCE_ANIMATIONS=1' /proc/$(pgrep -u rc3test -x kwin_wayland)/environ")
+            kwin_pid = int(bus("call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.kde.KWin"))
+            client.succeed(f"grep -azFx 'KWIN_EFFECTS_FORCE_ANIMATIONS=1' /proc/{kwin_pid}/environ")
             effects = {k:bus("call org.kde.KWin /Effects org.kde.kwin.Effects isEffectLoaded s " + k) for k in ("magiclamp","scale","maximize","fullscreen","windowaperture","slide","squash")}
             print("NATIVE_KWIN_EFFECTS", json.dumps(effects, sort_keys=True))
             assert effects == {"magiclamp":True,"scale":True,"maximize":True,"fullscreen":True,"windowaperture":True,"slide":True,"squash":False}
