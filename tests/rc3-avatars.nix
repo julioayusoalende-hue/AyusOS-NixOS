@@ -25,14 +25,14 @@ let kde = desktop == "kde"; in pkgs.testers.runNixOSTest {
     service = "org.freedesktop.Accounts"
     path = "/org/freedesktop/Accounts/User1000"
     prop = f"busctl --json=short get-property {service} {path} {service}.User IconFile | python3 -c 'import json,sys; d=json.load(sys.stdin)[\"data\"]; print(d[0] if isinstance(d,list) else d)'"
-    gallery = "/run/current-system/sw/share/plasma/avatars/ayusos/"
+    gallery = "/run/current-system/sw/share/plasma/avatars/"
     rolling = gallery + "AyusOS Rolling.png"
     hacker = gallery + "AyusOS Hacker.png"
     machine.wait_until_succeeds("test -f /home/rc3test/.local/state/ayusos/avatar-initial-v1", timeout=datetime.timedelta(seconds=60))
     machine.succeed(f"cmp \"$({prop})\" {shlex.quote(rolling)}")
     machine.succeed(f"cmp /etc/skel/.face {shlex.quote(rolling)}")
     machine.succeed("useradd -m -u 1100 rc3added; cmp /home/rc3added/.face /etc/skel/.face")
-    machine.succeed("test $(find " + gallery + " -name '*.png' | wc -l) = 3")
+    machine.succeed("test $(find -L " + gallery + " -maxdepth 1 -name 'AyusOS *.png' | wc -l) = 3")
     machine.succeed("echo '2f761bfd2d141725d160c658a0d2d2f8d6e0ca1bd3afa0b8f26fd7d629366fb3  " + hacker + "' | sha256sum -c")
     print("REAL_DEFAULT_NEW_ACCOUNT_AND_GALLERY_PASS")
     if ${if kde then "True" else "False"}:
