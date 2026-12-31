@@ -34,6 +34,7 @@ pkgs.testers.runNixOSTest {
     import subprocess
     import time
     import unicodedata
+    from typing import cast
 
     def as_user(command):
         return "runuser -u rc3test -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus WAYLAND_DISPLAY=wayland-0 bash -c " + shlex.quote(command)
@@ -63,11 +64,11 @@ pkgs.testers.runNixOSTest {
         # QEMU test VM uses a USB tablet, so this is absolute guest-screen input.
         sx, sy = round(32767*x/(w-1)), round(32767*y/(h-1))
         assert client.qmp_client is not None
-        client.qmp_client.send("input-send-event", {"events":[  # type: ignore[dict-item]
+        client.qmp_client.send("input-send-event", cast(dict[str, str], {"events":[
             {"type":"abs","data":{"axis":"x","value":sx}},
-            {"type":"abs","data":{"axis":"y","value":sy}}]})
-        client.qmp_client.send("input-send-event", {"events":[{"type":"btn","data":{"down":True,"button":"left"}}]})  # type: ignore[dict-item]
-        client.qmp_client.send("input-send-event", {"events":[{"type":"btn","data":{"down":False,"button":"left"}}]})  # type: ignore[dict-item]
+            {"type":"abs","data":{"axis":"y","value":sy}}]}))
+        client.qmp_client.send("input-send-event", cast(dict[str, str], {"events":[{"type":"btn","data":{"down":True,"button":"left"}}]}))
+        client.qmp_client.send("input-send-event", cast(dict[str, str], {"events":[{"type":"btn","data":{"down":False,"button":"left"}}]}))
         time.sleep(0.7)
 
     client.start()
