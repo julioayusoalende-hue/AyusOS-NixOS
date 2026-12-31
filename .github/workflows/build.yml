@@ -1,32 +1,57 @@
-name: Validate and build AyusOS
+name: NixOS 26.11 compatibility audit (test only)
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/nixos-2611-upstream-02a9f7a]
 permissions:
   contents: read
 jobs:
-  checks:
+  pin:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Resolve only the exact official upstream revision
+        run: |
+          set -Eeuo pipefail
+          nix flake metadata --json github:NixOS/nixpkgs/02a9f7a576edafdffba565cbfd9fabf5996e88f6 > upstream.json
+          python3 - <<'PY'
+          import json, pathlib
+          p=pathlib.Path('flake.lock'); old=json.loads(p.read_text()); new=json.loads(p.read_text())
+          locked=json.load(open('upstream.json'))['locked']
+          assert locked['rev']=='02a9f7a576edafdffba565cbfd9fabf5996e88f6' and locked['owner']=='NixOS' and locked['repo']=='nixpkgs' and locked['type']=='github'
+          assert old['nodes']['nixpkgs']['locked']['rev']=='c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684'
+          new['nodes']['nixpkgs']['locked']=locked
+          p.write_text(json.dumps(new,indent=2)+'\n')
+          assert {k:v for k,v in old['nodes'].items() if k!='nixpkgs'}=={k:v for k,v in new['nodes'].items() if k!='nixpkgs'}
+          assert old['nodes']['nixpkgs']['original']==new['nodes']['nixpkgs']['original']
+          print('EXACT_UPSTREAM_LOCK',locked)
+          PY
+          git diff --name-only | grep -Fx flake.lock
+          test "$(git diff --name-only | wc -l)" = 1
+          cp flake.lock candidate.lock
+          sha256sum candidate.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-upstream-lock
+          path: candidate.lock
+  checks:
+    needs: pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-upstream-lock
+      - run: cp candidate.lock flake.lock
       - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
+      - run: nix run .#notification-dbus-test
+  desktop:
+    needs: pin
     strategy:
       fail-fast: false
       matrix:
@@ -36,48 +61,64 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
-        run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
-          retention-days: 14
-  verify-testing:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
+          name: exact-upstream-lock
+      - run: cp candidate.lock flake.lock
+      - name: Enable KVM for disposable NixOS VM tests
+        run: |
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - run: nix build .#rc3-native-${{ matrix.desktop }} --print-build-logs
+      - name: Native GUI office and generation compatibility
+        run: nix build --impure --expr 'let f=builtins.getFlake (toString ./.); in import ./tests/upstream-compat.nix {pkgs=f.inputs.nixpkgs.legacyPackages.x86_64-linux; desktop="${{ matrix.desktop }}";}' --print-build-logs --out-link compat-result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compat-${{ matrix.desktop }}
+          path: compat-result
+          if-no-files-found: warn
+  live:
+    needs: pin
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, xfce]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
+      - uses: cachix/install-nix-action@v31
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-upstream-lock
+      - run: cp candidate.lock flake.lock
+      - name: Build exact live image and inspect closure
         run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
+          set -Eeuo pipefail
+          nix build .#iso-${{ matrix.desktop }} --print-build-logs
+          nix path-info -r .#nixosConfigurations.ayusos-${{ matrix.desktop }}.config.system.build.toplevel > live-closure.txt
+          if grep -Ei '/[^/]+-(nvidia-(x11|open|settings|persistenced|modprobe|kernel)|google-chrome|widevine|steam(-original|-run)?)(-|$)' live-closure.txt; then exit 1; fi
+          echo LIVE_NO_PROPRIETARY_NVIDIA_OR_CHROME_PASS
+          sha256sum result/iso/*.iso
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-closure-${{ matrix.desktop }}
+          path: live-closure.txt
+  graphics:
+    needs: pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
+          name: exact-upstream-lock
+      - run: cp candidate.lock flake.lock
+      - name: Evaluate installed graphics profiles with actual modules
+        run: nix eval --impure --json --expr 'let f=builtins.getFlake (toString ./.); in import ./tests/upstream-graphics.nix {inherit f;}' | tee graphics.json
+      - uses: actions/upload-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
+          name: graphics-profile-evaluation
+          path: graphics.json
