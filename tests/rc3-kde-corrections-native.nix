@@ -20,6 +20,9 @@ pkgs.testers.runNixOSTest {
     virtualisation.memorySize = 4096;
     virtualisation.cores = 2;
     virtualisation.graphics = true;
+    # Upstream KWin's explicit test-only switch permits animations on the
+    # software-rendered disposable QEMU guest. Never set in product modules.
+    environment.sessionVariables.KWIN_EFFECTS_FORCE_ANIMATIONS = "1";
     environment.systemPackages = [ pkgs.kdePackages.kconfig pkgs.python3 ];
   };
   testScript = ''
@@ -120,6 +123,7 @@ pkgs.testers.runNixOSTest {
             assert float(read("Effect-scale", "InScale")) == 0.8
             assert float(read("Effect-scale", "OutScale")) == 0.8
             assert float(read("KDE", "AnimationDurationFactor", "kdeglobals")) == 0.5
+            client.succeed("grep -azFx 'KWIN_EFFECTS_FORCE_ANIMATIONS=1' /proc/$(pgrep -u rc3test -x kwin_wayland)/environ")
             effects = {k:bus("call org.kde.KWin /Effects org.kde.kwin.Effects isEffectLoaded s " + k) for k in ("magiclamp","scale","maximize","fullscreen","windowaperture","slide","squash")}
             print("NATIVE_KWIN_EFFECTS", json.dumps(effects, sort_keys=True))
             assert effects == {"magiclamp":True,"scale":True,"maximize":True,"fullscreen":True,"windowaperture":True,"slide":True,"squash":False}
