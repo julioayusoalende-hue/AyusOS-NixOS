@@ -4,7 +4,7 @@
 
 ## Impresoras y escáneres
 
-Las dos ediciones habilitan CUPS para imprimir en local y los controladores libres de HP (HPLIP, sin plugin privativo ni la interfaz antigua Qt5). Las impresoras no se comparten por defecto; no se abren puertos ni se activa un servidor de impresión en red. En KDE se puede utilizar el gestor de impresoras integrado de Plasma; Xfce habilita la configuración gráfica de impresoras que ofrece su módulo upstream. Algunos modelos HP requieren software adicional del fabricante: no se incluye en la imagen por defecto.
+Las dos ediciones habilitan CUPS para imprimir en local y los controladores libres de HP (HPLIP, con HP Device Manager mediante la interfaz Qt5 oficial y sin plugin privativo). Las impresoras no se comparten por defecto; no se abren puertos ni se activa un servidor de impresión en red. En KDE se puede utilizar el gestor de impresoras integrado de Plasma; Xfce habilita la configuración gráfica de impresoras que ofrece su módulo upstream. Algunos modelos HP requieren software adicional del fabricante: no se incluye en la imagen por defecto.
 
 SANE ofrece acceso a escáneres USB compatibles para el usuario con sesión local activa (`uaccess`). Se incorpora también sane-airscan como cliente para modelos compatibles eSCL/WSD, sin habilitar un servidor de escáner ni abrir el cortafuegos. **Skanlite** se incluye únicamente en KDE Plasma y **Escáner de documentos** (`simple-scan`) únicamente en Xfce. No se garantiza compatibilidad con todos los modelos físicos; las pruebas virtuales no sustituyen esa verificación.
 
