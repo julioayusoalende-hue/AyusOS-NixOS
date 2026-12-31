@@ -1,83 +1,81 @@
-name: Validate and build AyusOS
+name: RC4 signed exact TESTING draft (never publish automatically)
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/draft-rc4-exact-signed-53ce7e0]
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
-  checks:
+  draft:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      STAGE_RUN: '53030138491'
+      EXPECTED_MANIFEST_SHA: 'b3a4342217914e8ddf7f3b8bbd745ceabb9d12d4cf659d05a8e67eed66fbc70b'
+      EXPECTED_SIGNATURE_SHA: '6121a283589d9923c5c41f46e2da6fc8949c8714bd9398d5faaec4afe7b8e459'
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        desktop: [kde, xfce]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          path: staging
+          persist-credentials: false
+      - name: Require exact CI-only draft branch and original product parent
         run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git -C staging rev-parse HEAD^)" = 53ce7e0708052729b4689f26026750c5a652d9e9
+          if git -C staging diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-publication/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          avail=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          test "$avail" -ge 12000000000
+          # Exact current staged artifact IDs, names, SHA256 and size are pinned.
+          python3 staging/ci/rc4-publication/verify_stage_api.py
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
-          retention-days: 14
-  verify-testing:
-    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
+          run-id: 53030138491
+          github-token: ${{ github.token }}
+          name: rc4-kde-verified-parts
+          path: ${{ runner.temp }}/release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 53030138491
+          github-token: ${{ github.token }}
+          name: rc4-xfce-verified-parts
+          path: ${{ runner.temp }}/release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 53030138491
+          github-token: ${{ github.token }}
+          name: rc4-unsigned-download-manifest-source
+          path: ${{ runner.temp }}/release-assets
+      - name: Verify the protected signature and every release asset before any draft write
         run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
+          set -euo pipefail
+          assets="$RUNNER_TEMP/release-assets"
+          base64 -d staging/ci/rc4-publication/MANIFEST.json.sig.base64 > "$assets/MANIFEST.json.sig"
+          printf '%s  MANIFEST.json.sig\n' "$EXPECTED_SIGNATURE_SHA" > "$assets/MANIFEST.json.sig.sha256"
+          python3 staging/ci/rc4-publication/verify_download.py "$assets" "$EXPECTED_MANIFEST_SHA" "$EXPECTED_SIGNATURE_SHA"
+      - name: Create only a nonlatest experimental draft and upload exact assets
+        run: |
+          set -euo pipefail
+          tag=RC4-TESTING
+          # Refuse to overwrite a release/tag, including a draft. An API error
+          # other than a definite 404 must fail closed, not masquerade as absent.
+          for path in "repos/$GITHUB_REPOSITORY/releases/tags/$tag" "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag"; do
+            if gh api --include "$path" > "$RUNNER_TEMP/api-status.txt" 2>&1; then
+              echo 'Refusing existing release or tag'; exit 1
+            fi
+            grep -Eq '^HTTP/[^ ]+ 404([[:space:]]|$)' "$RUNNER_TEMP/api-status.txt"
+          done
+          # List all releases incl authenticated drafts, reject an existing tag.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -se '[.[][]|select(.tag_name=="RC4-TESTING")]|length==0' >/dev/null
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 53ce7e0708052729b4689f26026750c5a652d9e9 --title 'AyusOS NixOS RC4 TESTING (experimental, 19/20 gates dirigidos)' --notes-file staging/ci/rc4-publication/RELEASE-NOTES.md --draft --prerelease --latest=false
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$RUNNER_TEMP/release-assets/"*
+      - name: Verify draft metadata, exact server digests and stable references
+        run: |
+          set -euo pipefail
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -ser '[.[][]|select(.tag_name=="RC4-TESTING")]|if length==1 then .[0].id else error("unexpected release cardinality") end')
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/rc4-draft.json"
+          python3 staging/ci/rc4-publication/verify_draft.py "$RUNNER_TEMP/rc4-draft.json" "$RUNNER_TEMP/release-assets"
+          echo "RC4_DRAFT_ONLY_ID=$id; NO PUBLICATION"
