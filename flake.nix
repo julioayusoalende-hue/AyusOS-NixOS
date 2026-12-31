@@ -95,6 +95,7 @@ CONF
           python source/tests/test_installer.py
           python -m unittest discover -s source/tests -p test_bazaar.py
           python source/tests/test_default_apps.py
+          python source/tests/test_avatars.py
           python source/tests/check_resources.py
           python source/tests/test_kde_animations.py
           python source/tests/test_plasma_panel.py
@@ -141,7 +142,8 @@ CONF
           && !cfg.services.printing.openFirewall && !cfg.services.printing.defaultShared
           && !cfg.services.printing.browsing && !cfg.services.saned.enable && !cfg.hardware.sane.openFirewall
           && cfg.services.system-config-printer.enable
-          && builtins.elem "hplip" (map nixpkgs.lib.getName cfg.services.printing.drivers)
+          && builtins.any (p: toString p == toString (pkgs.hplip.override { withPlugin = false; withQt5 = true; })) cfg.services.printing.drivers
+          && builtins.any (p: toString p == toString (pkgs.hplip.override { withPlugin = false; withQt5 = true; })) cfg.hardware.sane.extraBackends
           && builtins.any (p: toString p == toString pkgs.sane-airscan) cfg.hardware.sane.extraBackends
           && !cfg.services.samba.enable
           && (if kde then has "kio-extras" && has "kio-fuse" && has "print-manager" else cfg.services.gvfs.enable && has "gvfs")
@@ -180,7 +182,7 @@ CONF
           assert !(builtins.elem "ayusos-install-default-flatpaks" (map nixpkgs.lib.getName self.nixosConfigurations."ayusos-${desktop}".config.environment.systemPackages));
           assert cfg.systemd.services.ayusos-default-flatpaks.serviceConfig.RestartSec == "5min";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-default-flatpaks);
-          # RC3 development never contacts or trusts the production RC2 channel.
+          # RC4 DEVELOPMENT is disconnected from every testing/production channel.
           assert !cfg.ayusos.maintenance.autoApply;
           assert !(cfg.environment.etc ? "ayusos/testing-channel.json");
           assert !(cfg.environment.etc ? "ayusos/update-public.pem");
@@ -194,7 +196,7 @@ CONF
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/backup-public.json");
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-update);
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/testing-channel.json");
-          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC3-TESTING-${desktop}.iso";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC4-DEVELOPMENT-${desktop}.iso";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-bazaar);
           assert !self.nixosConfigurations."ayusos-${desktop}".config.nixpkgs.config.allowUnfree;
           assert self.nixosConfigurations."ayusos-${desktop}".config.ayusos.graphics == "auto";
@@ -205,9 +207,13 @@ CONF
           assert appsMatch desktop self.nixosConfigurations."ayusos-${desktop}".config;
           assert bluetoothMatches desktop cfg;
           assert bluetoothMatches desktop self.nixosConfigurations."ayusos-${desktop}".config;
+          assert cfg.services.accounts-daemon.enable;
+          assert cfg.environment.etc ? "skel/.face";
+          assert cfg.environment.etc ? "xdg/autostart/ayusos-avatar.desktop";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.services.accounts-daemon.enable;
           assert cfg.system.nixos.extraOSReleaseArgs.LOGO == "ayusos";
-          assert cfg.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC3-TESTING";
-          assert self.nixosConfigurations."ayusos-${desktop}".config.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC3-TESTING";
+          assert cfg.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC4-DEVELOPMENT";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC4-DEVELOPMENT";
           assert cfg.environment.etc ? "xdg/autostart/ayusos-default-flatpaks-notice.desktop";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "xdg/autostart/ayusos-default-flatpaks-notice.desktop");
           assert !cfg.programs.kde-pim.enable;
@@ -240,7 +246,7 @@ CONF
       # binaries so a future pin cannot silently remove native SMB support.
       rc3-default-apps = let
         tb = import ./packages/thunderbird-es.nix { inherit pkgs; };
-        hp = pkgs.hplip.override { withPlugin = false; withQt5 = false; };
+        hp = pkgs.hplip.override { withPlugin = false; withQt5 = true; };
         cfg = (installed "kde").config;
         sane = cfg.environment.etc."sane-libs".source;
       in pkgs.runCommand "ayusos-default-apps-payload" { nativeBuildInputs = [ pkgs.python3 ]; } ''
@@ -262,6 +268,9 @@ CONF
         test -x ${pkgs.simple-scan}/bin/simple-scan
         test -n "$(find ${hp}/lib/sane -name 'libsane-hpaio.so*' -print -quit)"
         test -n "$(find ${hp}/lib/cups/backend -name hp -print -quit)"
+        test -x ${hp}/bin/hp-toolbox
+        test -n "$(grep -l '^Exec=.*hp-toolbox' ${hp}/share/applications/*.desktop)"
+        test ! -f ${hp}/share/hplip/plugin.spec
         test -n "$(find -L ${sane} -name 'libsane-airscan.so*' -print -quit)"
         test -z "$(find ${hp}/share/hplip -path '*/plugins/*' -name '*.so' -print -quit)"
         test -n "$(find ${pkgs.kdePackages.kio-extras} -name smb.so -print -quit)"

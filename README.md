@@ -3,7 +3,7 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**RC3 TESTING en preparación: no está publicada ni es estable.** La última versión pública es **RC2 TESTING**. [ISO y sumas firmadas de RC2](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC2-TESTING). La candidata RC3 incorpora soporte de impresión y escáner, Thunderbird en español y aplicaciones Flatpak predeterminadas; sus dos ISO requieren pruebas nuevas e independientes. [Detalles y limitaciones RC3](docs/RC3-DEFAULT-APPS.md). La instalación es en línea. El canal RC3 está desactivado (`null`), sin claves ni aprobación de producción. No migra automáticamente RC2 ni cambia sus descargas.
+**RC4 DEVELOPMENT: candidata interna, sin publicar y no estable.** La última versión pública es **RC3 TESTING**. [ISO RC3](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC3-TESTING). Esta rama integra avatares originales de Rolling, HP Device Manager libre y correcciones de Plasma, con la misma revisión de Nixpkgs. El canal permanece desactivado; no sustituye ni actualiza automáticamente RC3. [Estado y alcance](docs/RC4-DEVELOPMENT.md).
 
 **ISO completas de RC2 TESTING en SourceForge:** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso.sha256). [Verificación de las imágenes RC2](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52799184985).
 
@@ -89,10 +89,9 @@ Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados pa
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-RC1 y RC2 tienen sus propios canales firmados. Para RC3 se conserva el
-mecanismo de preparación de revisiones aprobadas y compatibles, con alimentación
-de red, pero la candidata mantiene el canal desactivado hasta una aprobación
-independiente. No reinicia por sí sola. La generación nueva se usará
+Las versiones públicas conservan sus propios canales. Esta candidata RC4 DEVELOPMENT
+mantiene el canal desactivado, no reutiliza credenciales ni publica una revisión.
+No reinicia por sí sola. La generación nueva se usará
 al reiniciar con consentimiento y las anteriores seguirán disponibles en GRUB.
 Flatpak mantiene sus propios temporizadores. Incluye limpieza de generaciones,
 scrub, instantáneas y soporte de backups cifrados con Restic. **Las copias

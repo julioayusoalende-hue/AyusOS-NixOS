@@ -5,8 +5,8 @@ in {
   i18n.defaultLocale = lib.mkDefault "es_ES.UTF-8";
   system.nixos.distroId = "ayusos";
   system.nixos.extraOSReleaseArgs.LOGO = "ayusos";
-  system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE = "RC3-TESTING";
-  imports = [ ./graphics.nix ./boot-branding.nix ./software.nix ./peripherals.nix ./flatpak.nix ./factory.nix ];
+  system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE = "RC4-DEVELOPMENT";
+  imports = [ ./graphics.nix ./boot-branding.nix ./software.nix ./peripherals.nix ./flatpak.nix ./factory.nix ./avatars.nix ];
   environment.systemPackages = [ branding pkgs.papirus-icon-theme ];
   environment.pathsToLink = [ "/share/wallpapers" "/share/color-schemes" "/share/icons" "/share/plasma" ];
   programs.xwayland.enable = true;

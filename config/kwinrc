@@ -16,3 +16,7 @@ fadedesktopEnabled=false
 Duration=150
 InScale=0.8
 OutScale=0.8
+
+# Magic Lamp (minimizing windows): distinct from the Scale open/close effect.
+[Effect-magiclamp]
+AnimationDuration=100

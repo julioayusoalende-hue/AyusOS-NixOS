@@ -1,12 +1,5 @@
-# Estado de validación · RC3 TESTING en preparación
+# Estado de validación · RC4 DEVELOPMENT (no publicada)
 
-RC2 TESTING sigue siendo la última versión pública. Sus 31 pruebas y sus dos ISO
-permanecen intactas. Ninguna evidencia de imagen anterior acredita una RC3 nueva.
+La última versión pública sigue siendo RC3 TESTING; sus imágenes, evidencia y canal permanecen intactos. RC4 DEVELOPMENT usa el mismo pin de Nixpkgs y no habilita ningún canal.
 
-RC3 agrega soporte de impresión y escáner, Thunderbird español, aprovisionamiento
-durante la instalación en línea de dos Flatpaks y pruebas de acceso SMB. El canal
-de actualizaciones está desactivado; no usa ninguna clave ni entrega de producción.
-La evaluación de paquetes y las pruebas de componentes preceden a la compilación.
-La aprobación de RC3 requiere pruebas reales de ambas ISO exactas, incluidos los
-gates heredados y los nuevos definidos en BUILD.md. No se garantiza hardware
-físico, BIOS, migraciones automáticas ni instalación sin conexión completa.
+Las pruebas de los componentes aislados no acreditan las nuevas imágenes integradas. Quedan por ejecutar los gates descritos en [RC4 DEVELOPMENT](RC4-DEVELOPMENT.md), incluidas las instalaciones reales de ambas ISO exactas. No se garantiza hardware físico, BIOS, migraciones automáticas ni instalación completamente sin conexión.

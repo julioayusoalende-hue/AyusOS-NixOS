@@ -86,7 +86,7 @@ class PlasmaLayoutTests(unittest.TestCase):
     def test_initial_layout_contract(self):
         layout = (ROOT / "packages/plasma-panel.js").read_text()
         for setting in ("location = \"bottom\"", "alignment = \"center\"", "lengthMode = \"fill\"",
-                        "hiding = \"none\"", "opacity = \"adaptive\"", "height = 44", "floating = true",
+                        "hiding = \"none\"", "opacity = \"adaptive\"", "height = 44", "floating = false",
                         "floatingApplets = true", 'tasks.writeConfig("fill", false)'):
             self.assertIn(setting, layout)
         widgets = ["org.kde.plasma.panelspacer", "org.kde.plasma.kickoff", "org.kde.plasma.icontasks",

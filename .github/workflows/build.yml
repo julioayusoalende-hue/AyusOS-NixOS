@@ -25,7 +25,7 @@ jobs:
       - name: Test notification actions over a private D-Bus
         run: nix run .#notification-dbus-test
   iso:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run == ''
+    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run == ''
     needs: checks
     strategy:
       fail-fast: false
@@ -51,7 +51,7 @@ jobs:
           path: artifacts/
           retention-days: 14
   verify-testing:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run != ''
+    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run != ''
     needs: checks
     runs-on: ubuntu-24.04
     permissions:
