@@ -4,13 +4,33 @@ from pathlib import Path
 import tempfile
 import threading
 import socket
+import stat
+from types import SimpleNamespace
 import json
 import io
 import unittest
 from unittest.mock import patch
-from rc3_vm import QMP, keycodes, norm, Lab, Calamares, Hit
+from rc3_vm import check_kvm_access, QMP, keycodes, norm, Lab, Calamares, Hit
 
 class HarnessTests(unittest.TestCase):
+    def test_kvm_setup_acl_only_hosted_and_character_device(self):
+        node=SimpleNamespace(st_mode=stat.S_IFCHR)
+        with patch.dict(os.environ,{},clear=True),patch('rc3_vm.os.open',side_effect=PermissionError),patch('rc3_vm.subprocess.run') as cmd:
+            with self.assertRaisesRegex(RuntimeError,'non-hosted'):
+                check_kvm_access()
+            cmd.assert_not_called()
+        env={'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}
+        with patch.dict(os.environ,env,clear=True),patch('rc3_vm.os.open',side_effect=[PermissionError,3]),patch('rc3_vm.os.fstat',return_value=node),patch('rc3_vm.os.lstat',return_value=node),patch('rc3_vm.os.close'),patch('rc3_vm.subprocess.run') as cmd:
+            check_kvm_access()
+            cmd.assert_called_once_with(['sudo','-n','setfacl','-m',f'u:{os.getuid()}:rw','/dev/kvm'],check=True,timeout=10)
+        with patch.dict(os.environ,env,clear=True),patch('rc3_vm.os.open',side_effect=PermissionError),patch('rc3_vm.os.lstat',return_value=SimpleNamespace(st_mode=stat.S_IFLNK)),patch('rc3_vm.subprocess.run') as cmd:
+            with self.assertRaisesRegex(RuntimeError,'non-character'):
+                check_kvm_access()
+            cmd.assert_not_called()
+        with patch.dict(os.environ,env,clear=True),patch('rc3_vm.os.open',return_value=3),patch('rc3_vm.os.fstat',return_value=node),patch('rc3_vm.os.close'),patch('rc3_vm.subprocess.run') as cmd:
+            check_kvm_access()
+            cmd.assert_not_called()
+
     def test_keymap(self):
         self.assertEqual(list(keycodes("rc3-lab-only","us")),
                          ["r","c","3","minus","l","a","b","minus","o","n","l","y"])

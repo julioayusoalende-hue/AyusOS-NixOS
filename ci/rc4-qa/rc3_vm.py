@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import time
 import unicodedata
@@ -40,6 +41,34 @@ def norm(text):
 def digest(path):
     with open(path, 'rb') as f:
         return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def check_kvm_access():
+    """Probe the real hosted runner KVM device before each guest start.
+
+    Device ACLs may be reset by host udev between boots. Restore only the
+    same per-UID permission provisioned by this disposable runner's setup.
+    Never change KVM permissions on personal or self-hosted computers.
+    """
+    def probe():
+        fd=os.open('/dev/kvm',os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW)
+        try:
+            if not stat.S_ISCHR(os.fstat(fd).st_mode):
+                raise RuntimeError('KVM path is not a character device')
+        finally:
+            os.close(fd)
+    try:
+        probe()
+    except PermissionError:
+        if (os.environ.get('GITHUB_ACTIONS') != 'true'
+                or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
+            raise RuntimeError('KVM permission denied on non-hosted runner')
+        if not stat.S_ISCHR(os.lstat('/dev/kvm').st_mode):
+            raise RuntimeError('Refusing to repair non-character KVM path')
+        subprocess.run(['sudo','-n','setfacl','-m',f'u:{os.getuid()}:rw','/dev/kvm'],check=True,timeout=10)
+        probe()
+        print('HOSTED_KVM_SETUP_ACL_RESTORED',flush=True)
+    print('HOSTED_KVM_DEVICE_ACCESS_PASS',flush=True)
 
 
 @dataclass
@@ -271,6 +300,7 @@ class Lab:
             raise RuntimeError('Previous VM process not cleaned up')
         if resume_uuid and not re.fullmatch(r'[a-fA-F0-9-]{36}',resume_uuid):
             raise ValueError('Invalid synthetic Btrfs UUID')
+        check_kvm_access()
         self.mode = mode
         self.root_tty = False
         self.boot_no += 1
@@ -312,6 +342,8 @@ class Lab:
                 self.edit_grub(' '.join(flags))
         except BaseException:
             self.stop(force=True)
+            print('HOST_QEMU_STARTUP_LOG:',qlog.name,flush=True)
+            print(Path(qlog.name).read_text(errors='replace')[-4000:],flush=True)
             raise
         return self
 
