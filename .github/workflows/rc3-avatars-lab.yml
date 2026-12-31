@@ -1,0 +1,25 @@
+name: RC3 exact Rolling avatar native validation
+on:
+  push:
+    branches: [dot/rc3-avatar-lab]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, xfce]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: python3 tests/test_avatars.py
+      - run: nix build .#rc3-avatar-${{ matrix.desktop }} --print-build-logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc3-avatar-${{ matrix.desktop }}
+          path: result/
+          if-no-files-found: ignore

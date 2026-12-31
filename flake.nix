@@ -49,6 +49,8 @@
       iso-kde = self.nixosConfigurations.ayusos-kde.config.system.build.isoImage;
       iso-xfce = self.nixosConfigurations.ayusos-xfce.config.system.build.isoImage;
       # Explicitly run on dedicated CI runners; not full ISO builds and not release gates yet.
+      rc3-avatar-kde = import ./tests/rc3-avatars.nix { inherit pkgs; desktop = "kde"; };
+      rc3-avatar-xfce = import ./tests/rc3-avatars.nix { inherit pkgs; desktop = "xfce"; };
       rc3-native-kde = import ./tests/rc3-native.nix { inherit pkgs; desktop = "kde"; };
       rc3-native-xfce = import ./tests/rc3-native.nix { inherit pkgs; desktop = "xfce"; };
       # Real notification transport test runs under a fresh, private D-Bus
@@ -95,6 +97,7 @@ CONF
           python source/tests/test_installer.py
           python -m unittest discover -s source/tests -p test_bazaar.py
           python source/tests/test_default_apps.py
+          python source/tests/test_avatars.py
           python source/tests/check_resources.py
           python source/tests/test_kde_animations.py
           python source/tests/test_plasma_panel.py
