@@ -1,0 +1,157 @@
+{
+  "approved": false,
+  "channel": "RC3-TESTING",
+  "commit": "ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43",
+  "experimental": true,
+  "images": {
+    "kde": {
+      "bytes": 5342883840,
+      "checksum": {
+        "bytes": 99,
+        "name": "AyusOS-NixOS-RC3-TESTING-kde.iso.sha256",
+        "sha256": "9160647757e42ea155e548e72f8f922572826bca300c172f54e4be0eefc1900a"
+      },
+      "name": "AyusOS-NixOS-RC3-TESTING-kde.iso",
+      "originalArtifactId": 18280831442,
+      "originalBuildRun": 52844013131,
+      "originalZipSha256": "0861b84e73664e7a5c08587163dddf9f7c5f35576c39fba80d11b0944d172f1e",
+      "parts": [
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-RC3-TESTING-kde.iso.part-00",
+          "sha256": "c10592235506e6f19e9ac3549b649e25761881ab2073d8c32271746306e32b0d"
+        },
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-RC3-TESTING-kde.iso.part-01",
+          "sha256": "bbc4e328a050602dc5e1dd1b04b08f5252babde18571526be25796d38be804d8"
+        },
+        {
+          "bytes": 1742883840,
+          "name": "AyusOS-NixOS-RC3-TESTING-kde.iso.part-02",
+          "sha256": "d62dfaa0133355b23907afa7835da29ace70323e22b3359ede1ad66aaca85523"
+        }
+      ],
+      "sha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8"
+    },
+    "xfce": {
+      "bytes": 4502292480,
+      "checksum": {
+        "bytes": 100,
+        "name": "AyusOS-NixOS-RC3-TESTING-xfce.iso.sha256",
+        "sha256": "ae31de3fa81d10d5ccd0e692d1938069da593220490cc3c81d2c8f941d2f0059"
+      },
+      "name": "AyusOS-NixOS-RC3-TESTING-xfce.iso",
+      "originalArtifactId": 18280511570,
+      "originalBuildRun": 52844013131,
+      "originalZipSha256": "893110717ca48eacf71367420671d67915e2e8448d33edb5b3cf4b579d21b06d",
+      "parts": [
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-RC3-TESTING-xfce.iso.part-00",
+          "sha256": "a3e88ea7a49edb9d59f76ce00d0c1ed8221bbfe2c9144641b910f53476d175fd"
+        },
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-RC3-TESTING-xfce.iso.part-01",
+          "sha256": "beb8ca2a85cd50ad122f03ab9506a744cb2d50d4b1ba708bf0b17fe7db823abc"
+        },
+        {
+          "bytes": 902292480,
+          "name": "AyusOS-NixOS-RC3-TESTING-xfce.iso.part-02",
+          "sha256": "c7de37320f7647cc7fb8d3f84953a0a3728785490af41e65b0d6c97cf24f60cc"
+        }
+      ],
+      "sha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc"
+    }
+  },
+  "originalBuildRun": 52844013131,
+  "publicKeyDerSha256": "04a329d743c3a833f8e17495f1fb5563b351a679b8011810a35e026945f793d8",
+  "publicKeySha256": "f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c",
+  "purpose": "download-only",
+  "releaseQualified": false,
+  "schema": "ayusos.nixos.download-manifest.v1",
+  "source": [
+    {
+      "bytes": 625,
+      "name": "AyusOS-NixOS-PUBLIC-KEY.pem",
+      "sha256": "f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c"
+    },
+    {
+      "bytes": 23462095,
+      "name": "AyusOS-NixOS-RC3-TESTING-source.tar.gz",
+      "sha256": "dc9fc3fa8b6181554fc510d9a377a474d5d6a830856d239e06e3a5636981704b"
+    },
+    {
+      "bytes": 41,
+      "name": "COMMIT",
+      "sha256": "2d33cb0d1e7e1dcc7f6ac4b1a039105e30f150af0205be37020ef253006bd5a4"
+    },
+    {
+      "bytes": 35149,
+      "name": "LICENSE",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "bytes": 152,
+      "name": "PUBLIC-KEY-FINGERPRINTS.txt",
+      "sha256": "914e8d0a2c6b678c85fc7699897bf89b386112c866a72d86e76ac54932bc38e9"
+    },
+    {
+      "bytes": 25209,
+      "name": "QA-SUMMARY.json",
+      "sha256": "b251818fb5b2b34cc95ae622af32c607a787f984c994d945787e02438dce6562"
+    },
+    {
+      "bytes": 52,
+      "name": "SOURCE-NAR",
+      "sha256": "e8985553a4bd424e663209409c43e7a48c5714dc59c7a758545b1cda8823bb14"
+    },
+    {
+      "bytes": 230,
+      "name": "SOURCE.txt",
+      "sha256": "23cea01e418eaca1cd30d026ac8976cc342260f581172929f853c085107ede0c"
+    },
+    {
+      "bytes": 4468,
+      "name": "THIRD_PARTY_NOTICES.md",
+      "sha256": "bcd2eaf3f0b6fd14884b64f88af0b4c6d0d22a987df435204031c588031d7cca"
+    },
+    {
+      "bytes": 1149,
+      "name": "flake.lock",
+      "sha256": "13a2e1a9a856248a8df4b7de7af175e46f38166f2a9c94baa559d6e64e85e862"
+    },
+    {
+      "bytes": 3,
+      "name": "managed-packages.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  ],
+  "sourceNar": "sha256-KOoxffMQq2gRHjUlO4C6iGgdngLOqEAZBgiFqKi1v34=",
+  "tree": "c09c146e26f827acadc6ebbd91766c417108c756",
+  "unverifiedGates": [
+    {
+      "edition": "kde",
+      "gate": "bazaar"
+    },
+    {
+      "edition": "xfce",
+      "gate": "bazaar"
+    }
+  ],
+  "updateChannel": null,
+  "validation": {
+    "kde": {
+      "pending": 1,
+      "verified": 21
+    },
+    "pending": 2,
+    "total": 42,
+    "verified": 40,
+    "xfce": {
+      "pending": 1,
+      "verified": 19
+    }
+  }
+}

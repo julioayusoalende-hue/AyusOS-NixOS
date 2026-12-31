@@ -1,83 +1,63 @@
-name: Validate and build AyusOS
+name: Publish exact verified RC3 TESTING prerelease
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/promote-rc3-testing-505060811]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_ID: '505060811'
     steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        desktop: [kde, xfce]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify draft exact metadata and download signature
         run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
-          retention-days: 14
-  verify-testing:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          if git diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc3-publication/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          mkdir metadata
+          for n in MANIFEST.json MANIFEST.json.sig MANIFEST.json.sha256 MANIFEST.json.sig.sha256 AyusOS-NixOS-PUBLIC-KEY.pem PUBLIC-KEY-FINGERPRINTS.txt; do
+            gh release download RC3-TESTING -R "$GITHUB_REPOSITORY" -p "$n" -D metadata
+          done
+          python3 ci/rc3-publication/verify-promote.py pre metadata
+          for branch in main rc-channel rc2-channel; do
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha
+          done > refs-before
+          if gh api --include "repos/$GITHUB_REPOSITORY/releases/latest" > latest-before 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id > latest-id-before
+          else
+            grep -Eq '^HTTP/[^ ]+ 404([[:space:]]|$)' latest-before
+            echo absent > latest-id-before
+          fi
+      - name: Publish only this already verified draft prerelease
         run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
+          set -euo pipefail
+          gh release edit RC3-TESTING -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+      - name: Verify public exact signatures, tag, assets and unaltered stable references
+        run: |
+          set -euo pipefail
+          mkdir public-metadata
+          for n in MANIFEST.json MANIFEST.json.sig MANIFEST.json.sha256 MANIFEST.json.sig.sha256 AyusOS-NixOS-PUBLIC-KEY.pem PUBLIC-KEY-FINGERPRINTS.txt; do
+            curl -fsSL --retry 4 --max-time 60 --max-filesize 32768 "https://github.com/$GITHUB_REPOSITORY/releases/download/RC3-TESTING/$n" -o "public-metadata/$n"
+          done
+          python3 ci/rc3-publication/verify-promote.py post public-metadata
+          curl -fsSL --retry 3 "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > public-release.json
+          jq -e --argjson id "$RELEASE_ID" '.id==$id and .draft==false and .prerelease==true and (.assets|length)==23' public-release.json
+          for branch in main rc-channel rc2-channel; do
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha
+          done > refs-after
+          cmp refs-before refs-after
+          if gh api --include "repos/$GITHUB_REPOSITORY/releases/latest" > latest-after 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id > latest-id-after
+          else
+            grep -Eq '^HTTP/[^ ]+ 404([[:space:]]|$)' latest-after
+            echo absent > latest-id-after
+          fi
+          cmp latest-id-before latest-id-after
+          echo "RC3_PUBLIC_VERIFIED_ID=$RELEASE_ID; NONLATEST; CHANNELS UNCHANGED"
