@@ -1,0 +1,613 @@
+{
+  "approved": false,
+  "commit": "ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43",
+  "gates": {
+    "kde": {
+      "auto-update": {
+        "detail": "Synthetic test-only key, invalid/pending/unreachable rejected, boot-only approved stage, actual cut recovery and rollback, production trust null",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "bazaar": {
+        "detail": "Actual launcher and catalog and exact Calculator/GNOME detail; native install AND uninstall state not yet verified. No product defect demonstrated; QA screen/selector obstacle. Last bounded trial actual packaged launcher/active session confirmed, graphical catalog visibility timed out before action; transaction unverified.",
+        "evidence": [
+          {
+            "artifactId": 18299102404,
+            "runId": 52887447641,
+            "zipSha256": "ddaf314177dce3a4276d99f676151b74a238a367be9eaa9da8dee9798b46b292"
+          },
+          {
+            "artifactId": 18296179967,
+            "runId": 52884024964,
+            "zipSha256": "0852df4b3cafd62a23ce819238d8ae5235136594489f2dce27e67d813d4dd09e"
+          },
+          {
+            "artifactId": 18300471537,
+            "runId": 52891732661,
+            "zipSha256": "faae46e106f1fcc374abb528061faad768b4174140894a09bc5eb14cdd597c49"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "unverified"
+      },
+      "chromium-theme": {
+        "detail": "Actual initial Aguamarina preference and user customization persisted",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "dolphin-defaults": {
+        "detail": "Native Dolphin and trash defaults and modified preferences persisted",
+        "evidence": [
+          {
+            "artifactId": 18296179967,
+            "runId": 52884024964,
+            "zipSha256": "0852df4b3cafd62a23ce819238d8ae5235136594489f2dce27e67d813d4dd09e"
+          },
+          {
+            "artifactId": 18299102404,
+            "runId": 52887447641,
+            "zipSha256": "ddaf314177dce3a4276d99f676151b74a238a367be9eaa9da8dee9798b46b292"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "external-backup": {
+        "detail": "Restic encrypted external synthetic disk, unmounted/wrong UUID refusal, exact restore SHA",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "flatpak-default-apps": {
+        "detail": "Genuine online Calamares preinstalled both before first offline boot; both real GUI launch, voluntary removal stayed absent, simulated pending/offline/reconnect retry and factory baseline verified",
+        "evidence": [
+          {
+            "artifactId": 18291713892,
+            "runId": 52870552449,
+            "zipSha256": "3aa0bc241b824b38d1e548884a8e6aaf5fe2035bd8934505a1bb6a81f885293a"
+          },
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          },
+          {
+            "artifactId": 18298173260,
+            "runId": 52884230622,
+            "zipSha256": "d479b2da4fb9a980bf23d5b32997314a9e212d1a39639785dee5859961d3aa7a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "luks2": {
+        "detail": "LUKS2 + Btrfs real primary and boot",
+        "evidence": [
+          {
+            "artifactId": 18291713892,
+            "runId": 52870552449,
+            "zipSha256": "3aa0bc241b824b38d1e548884a8e6aaf5fe2035bd8934505a1bb6a81f885293a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "notification": {
+        "detail": "Actual UI defer same boot ID then accept, actual reboot expected new generation",
+        "evidence": [
+          {
+            "artifactId": 18296179967,
+            "runId": 52884024964,
+            "zipSha256": "0852df4b3cafd62a23ce819238d8ae5235136594489f2dce27e67d813d4dd09e"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "office": {
+        "detail": "Actual LibreOffice Writer GUI and valid generated PDF",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "offline": {
+        "detail": "First installed boot disconnected; no production trust",
+        "evidence": [
+          {
+            "artifactId": 18291713892,
+            "runId": 52870552449,
+            "zipSha256": "3aa0bc241b824b38d1e548884a8e6aaf5fe2035bd8934505a1bb6a81f885293a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "plasma-animations": {
+        "detail": "Native KWin defaults and actual modified preference persisted",
+        "evidence": [
+          {
+            "artifactId": 18296179967,
+            "runId": 52884024964,
+            "zipSha256": "0852df4b3cafd62a23ce819238d8ae5235136594489f2dce27e67d813d4dd09e"
+          },
+          {
+            "artifactId": 18299102404,
+            "runId": 52887447641,
+            "zipSha256": "ddaf314177dce3a4276d99f676151b74a238a367be9eaa9da8dee9798b46b292"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "plasma-panel": {
+        "detail": "Native one 44px centered bottom panel, all 9 properties/seven ordered pins; actual user preference change persisted after reboot",
+        "evidence": [
+          {
+            "artifactId": 18296179967,
+            "runId": 52884024964,
+            "zipSha256": "0852df4b3cafd62a23ce819238d8ae5235136594489f2dce27e67d813d4dd09e"
+          },
+          {
+            "artifactId": 18299102404,
+            "runId": 52887447641,
+            "zipSha256": "ddaf314177dce3a4276d99f676151b74a238a367be9eaa9da8dee9798b46b292"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "printing": {
+        "detail": "Native CUPS loopback only + packaged open HP driver models, no network-sharing port",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "recovery-erase": {
+        "detail": "Actual erase worker, encrypted boot and no post-install markers or account; factory apps baseline",
+        "evidence": [
+          {
+            "artifactId": 18298173260,
+            "runId": 52884230622,
+            "zipSha256": "d479b2da4fb9a980bf23d5b32997314a9e212d1a39639785dee5859961d3aa7a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "recovery-keep": {
+        "detail": "Actual encrypted boot after recovery; home SHA, UID/GID/mode and recreating original secondary account access verified; post-install account removed by design",
+        "evidence": [
+          {
+            "artifactId": 18298173260,
+            "runId": 52884230622,
+            "zipSha256": "d479b2da4fb9a980bf23d5b32997314a9e212d1a39639785dee5859961d3aa7a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "resume": {
+        "detail": "Actual powercut after root exchange then normal recovery worker resumes and clears pending",
+        "evidence": [
+          {
+            "artifactId": 18298173260,
+            "runId": 52884230622,
+            "zipSha256": "d479b2da4fb9a980bf23d5b32997314a9e212d1a39639785dee5859961d3aa7a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "rollback": {
+        "detail": "Actual prior-generation boot after synthetic transaction interruption",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "scanner": {
+        "detail": "Actual virtual SANE device and native frontend saved PNG 16371 bytes SHA d2f4a7f6348a2bea218556c32db7c1f2dc141bf5439f11f97c420d7dfcb3fa81",
+        "evidence": [
+          {
+            "artifactId": 18296292813,
+            "runId": 52880492943,
+            "zipSha256": "b4c1b2b37d92bebcbff96c7dfcfb850aa13591e2c0450343d1d50e892825b679"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "smb": {
+        "detail": "Actual authenticated synthetic SMB via native Dolphin/Thunar, copied file SHA d3623042a2a40a84bc0f14ff00c6b6713b8846460d4e00b6b90147d8af3034f4",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "thunderbird-es": {
+        "detail": "Actual Spanish first-run UI and active official es-ES langpack exact Thunderbird version",
+        "evidence": [
+          {
+            "artifactId": 18292451112,
+            "runId": 52868622709,
+            "zipSha256": "eb517f4e1ad38fb2a7841300dcb6cdddee8784bf472ed80406f407edff93868a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "two-disks": {
+        "detail": "Initial secondary unchanged; guarded wrong ESP rejected; recovery second disk byte-exact",
+        "evidence": [
+          {
+            "artifactId": 18291713892,
+            "runId": 52870552449,
+            "zipSha256": "3aa0bc241b824b38d1e548884a8e6aaf5fe2035bd8934505a1bb6a81f885293a"
+          },
+          {
+            "artifactId": 18298173260,
+            "runId": 52884230622,
+            "zipSha256": "d479b2da4fb9a980bf23d5b32997314a9e212d1a39639785dee5859961d3aa7a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      },
+      "uefi": {
+        "detail": "Real Calamares UEFI actual installed boot and login",
+        "evidence": [
+          {
+            "artifactId": 18291713892,
+            "runId": 52870552449,
+            "zipSha256": "3aa0bc241b824b38d1e548884a8e6aaf5fe2035bd8934505a1bb6a81f885293a"
+          }
+        ],
+        "isoSha256": "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8",
+        "status": "verified"
+      }
+    },
+    "xfce": {
+      "auto-update": {
+        "detail": "Synthetic test-only key, invalid/pending/unreachable rejected, boot-only approved stage, actual cut recovery and rollback, production trust null",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "bazaar": {
+        "detail": "Actual launcher and catalog and exact Calculator/GNOME detail; native install AND uninstall state not yet verified. No product defect demonstrated; QA screen/selector obstacle. Last bounded trial pinned launcher active, screen blank before catalog; earlier real detail visible but no transaction proof.",
+        "evidence": [
+          {
+            "artifactId": 18297433152,
+            "runId": 52883719840,
+            "zipSha256": "2b738e626482090488066be5cac7fd3da2a5044722a87f7aed06da9c7e5455d5"
+          },
+          {
+            "artifactId": 18299791559,
+            "runId": 52889263081,
+            "zipSha256": "af493988e1bbe2630f872877797532db46486ba2f18b1bf707ec7aaf7540586d"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "unverified"
+      },
+      "chromium-theme": {
+        "detail": "Actual initial Aguamarina preference and user customization persisted",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "external-backup": {
+        "detail": "Restic encrypted external synthetic disk, unmounted/wrong UUID refusal, exact restore SHA",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "flatpak-default-apps": {
+        "detail": "Genuine online Calamares preinstalled both before first offline boot; both real GUI launch, voluntary removal stayed absent, simulated pending/offline/reconnect retry and factory baseline verified",
+        "evidence": [
+          {
+            "artifactId": 18289857645,
+            "runId": 52865718477,
+            "zipSha256": "d96326945a70abda552ebe6ab0144785544577d3907af158b7bfbffa5f91c85b"
+          },
+          {
+            "artifactId": 18293719505,
+            "runId": 52875144712,
+            "zipSha256": "9832fc215134dc085e5953fc456e78356b7bdcd517db5e208f5993a17950d6b2"
+          },
+          {
+            "artifactId": 18295144985,
+            "runId": 52879618712,
+            "zipSha256": "4d326e99dc67e3e12fed50c319b1ec127bb623e2533a8a4e0343708d0844b9ef"
+          },
+          {
+            "artifactId": 18296499091,
+            "runId": 52883641108,
+            "zipSha256": "d0b7f602a83e8ca3c012f12b7115f82049fc3978e105bd3216c515fd42b54030"
+          },
+          {
+            "artifactId": 18297932890,
+            "runId": 52886695887,
+            "zipSha256": "8c67b3da724c3767947493e69e72c025133020873be9e8cb6beb4292d2cf7aab"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "luks2": {
+        "detail": "LUKS2 + Btrfs real primary and boot",
+        "evidence": [
+          {
+            "artifactId": 18289857645,
+            "runId": 52865718477,
+            "zipSha256": "d96326945a70abda552ebe6ab0144785544577d3907af158b7bfbffa5f91c85b"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "notification": {
+        "detail": "Actual UI defer same boot ID then accept, actual reboot expected new generation",
+        "evidence": [
+          {
+            "artifactId": 18297433152,
+            "runId": 52883719840,
+            "zipSha256": "2b738e626482090488066be5cac7fd3da2a5044722a87f7aed06da9c7e5455d5"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "office": {
+        "detail": "Actual LibreOffice Writer GUI and valid generated PDF",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "offline": {
+        "detail": "First installed boot disconnected; no production trust",
+        "evidence": [
+          {
+            "artifactId": 18289857645,
+            "runId": 52865718477,
+            "zipSha256": "d96326945a70abda552ebe6ab0144785544577d3907af158b7bfbffa5f91c85b"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "printing": {
+        "detail": "Native CUPS loopback only + packaged open HP driver models, no network-sharing port",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "recovery-erase": {
+        "detail": "Actual erase worker, encrypted boot and no post-install markers or account; factory apps baseline",
+        "evidence": [
+          {
+            "artifactId": 18297932890,
+            "runId": 52886695887,
+            "zipSha256": "8c67b3da724c3767947493e69e72c025133020873be9e8cb6beb4292d2cf7aab"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "recovery-keep": {
+        "detail": "Actual encrypted boot after recovery; home SHA, UID/GID/mode and recreating original secondary account access verified; post-install account removed by design",
+        "evidence": [
+          {
+            "artifactId": 18296499091,
+            "runId": 52883641108,
+            "zipSha256": "d0b7f602a83e8ca3c012f12b7115f82049fc3978e105bd3216c515fd42b54030"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "resume": {
+        "detail": "Actual powercut after root exchange then normal recovery worker resumes and clears pending",
+        "evidence": [
+          {
+            "artifactId": 18296499091,
+            "runId": 52883641108,
+            "zipSha256": "d0b7f602a83e8ca3c012f12b7115f82049fc3978e105bd3216c515fd42b54030"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "rollback": {
+        "detail": "Actual prior-generation boot after synthetic transaction interruption",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "scanner": {
+        "detail": "Actual virtual SANE device and native frontend saved PNG 16386 bytes SHA 97a8ce4a2a4a5ffcd029987a4b1eafe05522971487dba01640815b7045123583",
+        "evidence": [
+          {
+            "artifactId": 18297433152,
+            "runId": 52883719840,
+            "zipSha256": "2b738e626482090488066be5cac7fd3da2a5044722a87f7aed06da9c7e5455d5"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "smb": {
+        "detail": "Actual authenticated synthetic SMB via native Dolphin/Thunar, copied file SHA d3623042a2a40a84bc0f14ff00c6b6713b8846460d4e00b6b90147d8af3034f4",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "thunderbird-es": {
+        "detail": "Actual Spanish first-run UI and active official es-ES langpack exact Thunderbird version",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "two-disks": {
+        "detail": "Initial secondary unchanged; guarded wrong ESP rejected; recovery second disk byte-exact",
+        "evidence": [
+          {
+            "artifactId": 18289857645,
+            "runId": 52865718477,
+            "zipSha256": "d96326945a70abda552ebe6ab0144785544577d3907af158b7bfbffa5f91c85b"
+          },
+          {
+            "artifactId": 18296499091,
+            "runId": 52883641108,
+            "zipSha256": "d0b7f602a83e8ca3c012f12b7115f82049fc3978e105bd3216c515fd42b54030"
+          },
+          {
+            "artifactId": 18297932890,
+            "runId": 52886695887,
+            "zipSha256": "8c67b3da724c3767947493e69e72c025133020873be9e8cb6beb4292d2cf7aab"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "uefi": {
+        "detail": "Real Calamares UEFI actual installed boot and login",
+        "evidence": [
+          {
+            "artifactId": 18289857645,
+            "runId": 52865718477,
+            "zipSha256": "d96326945a70abda552ebe6ab0144785544577d3907af158b7bfbffa5f91c85b"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      },
+      "xfce-panel": {
+        "detail": "Native panel configuration/screenshot and actual changed user width/tray settings persisted after reboot",
+        "evidence": [
+          {
+            "artifactId": 18291487695,
+            "runId": 52868622709,
+            "zipSha256": "9848b8675d8d0456d36d709c5d255ba6aa389bb27f71c808d6800b494e11ed14"
+          }
+        ],
+        "isoSha256": "9750ed70cec5b22a09eaaccb780e21e16797964534d26f0f2ea71cc5f8ed46cc",
+        "status": "verified"
+      }
+    }
+  },
+  "limitations": [
+    "RC3 channel intentionally null: no automatic NixOS channel migration or trusted production update. Flatpak maintenance independent.",
+    "VM only; hardware, real printers/scanners/USB writes, user NAS, BIOS and proprietary NVIDIA not guaranteed.",
+    "Official default Flatpaks downloaded during online Calamares; not embedded in USB Live, can be pending if network/Flathub fails; explicit factory reset restores initial installed apps.",
+    "Factory keep preserves data/UID/GID, but user accounts added after install are removed and recreate with administrator support; erase is not physical secure wipe.",
+    "Bazar launches and correct catalog/Calculator GNOME app details visible; actual install/uninstall transaction not yet verified in both editions; no claim failed product."
+  ],
+  "purpose": "download-only",
+  "schema": "ayusos.rc3.download-only-qa.v1",
+  "summary": {
+    "kde": {
+      "pending": 1,
+      "verified": 21
+    },
+    "pending": 2,
+    "total": 42,
+    "verified": 40,
+    "xfce": {
+      "pending": 1,
+      "verified": 19
+    }
+  },
+  "tree": "c09c146e26f827acadc6ebbd91766c417108c756",
+  "verificationScope": "Exact original ISO native components; real Calamares installs independently tested. No formal full-gate approval."
+}
