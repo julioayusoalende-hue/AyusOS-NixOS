@@ -1,0 +1,115 @@
+{ f, old, desktop }:
+let
+  newPkgs=f.inputs.nixpkgs.legacyPackages.x86_64-linux;
+  oldPkgs=old.inputs.nixpkgs.legacyPackages.x86_64-linux;
+  kde=desktop=="kde";
+  common = source: { pkgs, lib, ... }: {
+    imports = [ (source + "/modules/${desktop}.nix") (source + "/modules/maintenance.nix") ];
+    system.stateVersion="26.11";
+    users.users.compat = { isNormalUser=true; uid=1000; initialPassword="isolated-lab-only"; };
+    services.displayManager.autoLogin={enable=true;user="compat";};
+    ayusos.maintenance.enable=true;
+    boot.loader.grub.enable=true;
+    boot.loader.grub.efiSupport=true;
+    boot.loader.systemd-boot.enable=false;
+    systemd.services.ayusos-flathub.enable=false;
+    systemd.timers.ayusos-bazaar.enable=false;
+    systemd.timers.ayusos-default-flatpaks.enable=false;
+    systemd.timers.ayusos-flatpak-system.enable=false;
+    systemd.user.timers.ayusos-flatpak-user.enable=false;
+    systemd.timers.ayusos-update.enable=false;
+    systemd.timers.ayusos-cleanup.enable=false;
+    virtualisation = { memorySize=4096;cores=2;graphics=true;useBootLoader=true;useEFIBoot=true;diskSize=24000; };
+    environment.systemPackages=[pkgs.python3 pkgs.openssl pkgs.xdg-utils];
+  };
+  newEval = f.inputs.nixpkgs.lib.nixos.evalTest {
+    name="ayusos-upstream-migration-${desktop}";
+    hostPkgs=newPkgs;
+    node.pkgsReadOnly=false;
+    nodes.machine=common f.outPath;
+    testScript="";
+  };
+  newSystem=newEval.config.nodes.machine.system.build.toplevel;
+  oldLock=old.outPath + "/flake.lock";
+  newLock=f.outPath + "/flake.lock";
+  # Product update verifier with disposable in-guest RSA key and synthetic
+  # evidence explicitly not a release authorization. No network or real key.
+  signedFixture=oldPkgs.writeText "synthetic-rc3-verification.py" ''
+    import datetime, hashlib, importlib.util, json, pathlib, subprocess
+    from tempfile import TemporaryDirectory
+    spec=importlib.util.spec_from_file_location("update_system","${old.outPath}/scripts/update_system.py")
+    u=importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
+    old=json.load(open("${oldLock}"))["nodes"]["nixpkgs"]["locked"]
+    new=json.load(open("${newLock}"))["nodes"]["nixpkgs"]["locked"]
+    assert old["rev"]=="c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684" and new["rev"]=="02a9f7a576edafdffba565cbfd9fabf5996e88f6"
+    now=datetime.datetime.now(datetime.timezone.utc)
+    stamp=lambda x:x.strftime("%Y-%m-%dT%H:%M:%SZ")
+    images={}
+    for d in ("kde","xfce"):
+        h=hashlib.sha256(("SYNTHETIC_LAB_NOT_ISO_"+d).encode()).hexdigest()
+        tags=u.BASE_TESTS+u.RC2_TESTS+u.RC3_TESTS+(u.RC2_KDE_TESTS if d=="kde" else u.RC3_XFCE_TESTS)
+        images[d]={"sha256":h,"tests":{t:{"sha256":h,"pass":True,"evidence":hashlib.sha256(("synthetic:"+t).encode()).hexdigest()} for t in tags}}
+    catalog=hashlib.sha256(b"[]\n").hexdigest()
+    release={"channel":u.CURRENT_CHANNEL,"approved":True,"commit":"460572cd64a0c8b2653314232c30a8337c94b8b8","sequence":2,"issuedAt":stamp(now-datetime.timedelta(minutes=1)),"expiresAt":stamp(now+datetime.timedelta(hours=1)),"previous":old["rev"],"nixpkgs":new,"managed":{"packages":[],"sha256":catalog,"previousSha256":catalog},"images":images}
+    with TemporaryDirectory() as td:
+        p=pathlib.Path(td)
+        subprocess.run(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",str(p/"key")],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.run(["openssl","pkey","-in",str(p/"key"),"-pubout","-out",str(p/"pub")],check=True)
+        raw=json.dumps(release).encode()
+        (p/"manifest").write_bytes(raw)
+        subprocess.run(["openssl","dgst","-sha256","-sign",str(p/"key"),"-out",str(p/"signature"),str(p/"manifest")],check=True)
+        assert u.verify_release(raw,p/"signature",p/"pub",expected_channel=u.CURRENT_CHANNEL)["nixpkgs"]==new
+        try: u.verify_release(raw+b" ",p/"signature",p/"pub",expected_channel=u.CURRENT_CHANNEL)
+        except subprocess.CalledProcessError: pass
+        else: raise AssertionError("altered manifest accepted")
+    print("SYNTHETIC_SIGNATURE_BINDING_EXACT_UPSTREAM_PASS")
+  '';
+in oldPkgs.testers.runNixOSTest {
+  name="ayusos-upstream-migration-${desktop}";
+  enableOCR=true;
+  node.pkgsReadOnly=false;
+  nodes.machine = { ... }: {
+    imports=[(common old.outPath)];
+    system.extraDependencies=[newSystem signedFixture oldLock newLock];
+  };
+  testScript = ''
+    import time, datetime, shlex
+    machine.start()
+    def desktop_ready():
+        machine.wait_for_unit("graphical.target")
+        machine.wait_until_succeeds("pgrep -u compat ${if kde then "plasmashell" else "xfce4-panel"}")
+        machine.wait_until_succeeds("test -S /run/user/1000/bus")
+    desktop_ready()
+    machine.succeed("nixos-version | grep c0e0185")
+    machine.succeed("test -s /boot/grub/grub.cfg; test -d /sys/firmware/efi")
+    machine.succeed("python3 ${signedFixture}")
+    machine.succeed("install -m 600 -o compat -g users /dev/null /home/compat/preserved; printf 'preserve exact user data\\n' > /home/compat/preserved")
+    old_path=machine.succeed("readlink -f /run/booted-system").strip()
+    profile=machine.succeed("readlink -f /nix/var/nix/profiles/system").strip()
+    assert old_path==profile,(old_path,profile)
+    machine.succeed("sha256sum /home/compat/preserved > /root/preserved.sha256")
+    target="${newSystem}"
+    assert old_path!=target
+    machine.succeed("nix-env -p /nix/var/nix/profiles/system --set "+target)
+    machine.succeed(target+"/bin/switch-to-configuration boot")
+    machine.succeed("grep -F "+target+" /boot/grub/grub.cfg")
+    machine.succeed("test $(readlink -f /run/booted-system) = "+old_path)
+    print("REAL_NEW_GRUB_GENERATION_STAGED_WITHOUT_LIVE_SWITCH_PASS")
+    machine.reboot()
+    desktop_ready()
+    machine.succeed("test $(readlink -f /run/booted-system) = "+target)
+    machine.succeed("nixos-version | grep 02a9f7a")
+    machine.succeed("sha256sum -c /root/preserved.sha256")
+    machine.succeed("test -x /run/current-system/sw/bin/ayusos-update-notifications; test -f /run/current-system/sw/share/applications/ayusos-update-status.desktop; test -x /run/current-system/sw/bin/ayusos-backup; test ! -e /etc/ayusos/testing-channel.json")
+    print("REAL_SIGNED_SYNTHETIC_PIN_NEW_GENERATION_BOOT_AND_MAINTENANCE_PASS")
+    machine.succeed("nix-env -p /nix/var/nix/profiles/system --rollback")
+    machine.succeed("test $(readlink -f /nix/var/nix/profiles/system) = "+old_path)
+    machine.succeed(old_path+"/bin/switch-to-configuration boot")
+    machine.reboot()
+    desktop_ready()
+    machine.succeed("test $(readlink -f /run/booted-system) = "+old_path)
+    machine.succeed("nixos-version | grep c0e0185")
+    machine.succeed("sha256sum -c /root/preserved.sha256")
+    print("REAL_GRUB_ROLLBACK_OLD_GENERATION_AND_DATA_PASS")
+  '';
+}
