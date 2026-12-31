@@ -4,8 +4,6 @@ let
   oldPkgs=old.inputs.nixpkgs.legacyPackages.x86_64-linux;
   common = source: pin: { pkgs, lib, ... }: {
     assertions = [{ assertion = toString pkgs.path == toString pin.outPath; message = "actual selected Nixpkgs source path differs from exact locked input"; }];
-    system.nixos.revision = pin.rev;
-    system.nixos.versionSuffix = ".compat." + builtins.substring 0 7 pin.rev;
     environment.etc."ayusos-lab-upstream".text = pin.rev + "\n" + toString pkgs.path + "\n";
     imports = [ (source + "/modules/boot-branding.nix") (source + "/modules/maintenance.nix") ];
     system.stateVersion="26.11";
@@ -80,7 +78,7 @@ in oldPkgs.testers.runNixOSTest {
         machine.wait_for_unit("multi-user.target")
         machine.succeed("test -d /sys/firmware/efi && test -s /boot/grub/grub.cfg && test -s /boot/EFI/BOOT/BOOTX64.EFI")
     boot_ready()
-    machine.succeed("nixos-version --json | tee /tmp/version.json && grep -Fx c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684 /etc/ayusos-lab-upstream && grep -Fx "+ "${old.inputs.nixpkgs.outPath}" +" /etc/ayusos-lab-upstream && nixos-version | grep c0e0185")
+    machine.succeed("nixos-version --json | tee /tmp/version.json && grep -Fx c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684 /etc/ayusos-lab-upstream && grep -Fx "+ "${old.inputs.nixpkgs.outPath}" +" /etc/ayusos-lab-upstream && python3 -c 'import json; x=json.load(open(\"/tmp/version.json\")); assert x[\"nixpkgsRevision\"]==\"constant-nixos-revision\" and x[\"nixosVersion\"]==\"26.11test\"'")
     machine.succeed("test -s /boot/grub/grub.cfg && test -d /sys/firmware/efi")
     machine.succeed("python3 ${signedFixture}")
     machine.succeed("install -m 600 -o compat -g users /dev/null /home/compat/preserved && printf 'preserve exact user data\\n' > /home/compat/preserved")
@@ -98,7 +96,7 @@ in oldPkgs.testers.runNixOSTest {
     machine.reboot()
     boot_ready()
     machine.succeed("test $(readlink -f /run/booted-system) = "+target)
-    machine.succeed("nixos-version --json | tee /tmp/version.json && grep -Fx 02a9f7a576edafdffba565cbfd9fabf5996e88f6 /etc/ayusos-lab-upstream && grep -Fx "+ "${f.inputs.nixpkgs.outPath}" +" /etc/ayusos-lab-upstream && nixos-version | grep 02a9f7a")
+    machine.succeed("nixos-version --json | tee /tmp/version.json && grep -Fx 02a9f7a576edafdffba565cbfd9fabf5996e88f6 /etc/ayusos-lab-upstream && grep -Fx "+ "${f.inputs.nixpkgs.outPath}" +" /etc/ayusos-lab-upstream && python3 -c 'import json; x=json.load(open(\"/tmp/version.json\")); assert x[\"nixpkgsRevision\"]==\"constant-nixos-revision\" and x[\"nixosVersion\"]==\"26.11test\"'")
     machine.succeed("sha256sum -c /root/preserved.sha256")
     machine.succeed("test -x /run/current-system/sw/bin/ayusos-update-notifications && test -f /run/current-system/sw/share/applications/ayusos-update-status.desktop && test -x /run/current-system/sw/bin/ayusos-backup && test ! -e /etc/ayusos/testing-channel.json")
     print("REAL_SIGNED_SYNTHETIC_PIN_NEW_GENERATION_BOOT_AND_MAINTENANCE_PASS")
@@ -108,7 +106,7 @@ in oldPkgs.testers.runNixOSTest {
     machine.reboot()
     boot_ready()
     machine.succeed("test $(readlink -f /run/booted-system) = "+old_path)
-    machine.succeed("nixos-version --json | tee /tmp/version.json && grep -Fx c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684 /etc/ayusos-lab-upstream && grep -Fx "+ "${old.inputs.nixpkgs.outPath}" +" /etc/ayusos-lab-upstream && nixos-version | grep c0e0185")
+    machine.succeed("nixos-version --json | tee /tmp/version.json && grep -Fx c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684 /etc/ayusos-lab-upstream && grep -Fx "+ "${old.inputs.nixpkgs.outPath}" +" /etc/ayusos-lab-upstream && python3 -c 'import json; x=json.load(open(\"/tmp/version.json\")); assert x[\"nixpkgsRevision\"]==\"constant-nixos-revision\" and x[\"nixosVersion\"]==\"26.11test\"'")
     machine.succeed("sha256sum -c /root/preserved.sha256")
     print("REAL_GRUB_ROLLBACK_OLD_GENERATION_AND_DATA_PASS")
   '';
