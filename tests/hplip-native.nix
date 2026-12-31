@@ -37,24 +37,32 @@ in pkgs.testers.runNixOSTest {
         return "runuser -u rc3test -- env " + env + " bash -c " + shlex.quote(command)
 
     client.start()
-    with subtest("Native desktop and local print/scan security"):
-        if ${if kde then "True" else "False"}:
-            client.wait_until_succeeds("pgrep -u rc3test plasmashell")
-        else:
-            client.wait_for_x()
-            client.wait_until_succeeds("pgrep -u rc3test xfce4-panel")
-        client.wait_until_succeeds("test -S /run/user/1000/bus")
-        client.wait_for_unit("cups.service")
-        client.succeed(as_user("lpstat -r"))
-        sockets = client.succeed("ss -H -ltn | awk '$4 ~ /:631$/ {print $4}'").split()
-        assert sockets and all(a in ("127.0.0.1:631", "[::1]:631") for a in sockets), sockets
-        assert not client.succeed("ss -H -ltn | awk '$4 ~ /:6566$/ {print $4}'").strip()
-        client.succeed("test -n \"$(find ${hp}/lib/sane -name 'libsane-hpaio.so*' -print -quit)\"")
-        client.succeed("test -x ${hp}/lib/cups/backend/hp")
-        client.succeed("test ! -e ${hp}/share/hplip/plugin.spec; test -z \"$(find ${hp}/share/hplip -path '*/plugins/*' -name '*.so' -print -quit)\"")
-        # A synthetic SANE device; test backend only in its private directory.
-        client.succeed(as_user("mkdir -p ~/sane-test; printf 'test\\n' > ~/sane-test/dll.conf; cp ${pkgs.sane-backends}/etc/sane.d/test.conf ~/sane-test/; SANE_CONFIG_DIR=$HOME/sane-test scanimage -L | tee ~/sane-devices; grep -F 'test:0' ~/sane-devices; SANE_CONFIG_DIR=$HOME/sane-test scanimage -d test:0 --format=pnm > ~/sane-test.pnm; test $(stat -c %s ~/sane-test.pnm) -gt 100"))
-        print("HP_OPEN_DRIVER_LOCAL_CUPS_SYNTHETIC_SANE_PASS", sockets)
+    failures = []
+    try:
+        with subtest("Native desktop and local print/scan security"):
+            if ${if kde then "True" else "False"}:
+                client.wait_until_succeeds("pgrep -u rc3test plasmashell")
+            else:
+                client.wait_for_x()
+                client.wait_until_succeeds("pgrep -u rc3test xfce4-panel")
+            client.wait_until_succeeds("test -S /run/user/1000/bus")
+            # NixOS CUPS starts on demand from cups.socket. Trigger the real
+            # scheduler as an unprivileged user, then assert service/listeners.
+            client.wait_for_unit("cups.socket")
+            client.wait_until_succeeds(as_user("lpstat -r"), timeout=datetime.timedelta(seconds=45))
+            client.wait_for_unit("cups.service")
+            sockets = client.succeed("ss -H -ltn | awk '$4 ~ /:631$/ {print $4}'").split()
+            assert sockets and all(a in ("127.0.0.1:631", "[::1]:631") for a in sockets), sockets
+            assert not client.succeed("ss -H -ltn | awk '$4 ~ /:6566$/ {print $4}'").strip()
+            client.succeed("test -n \"$(find ${hp}/lib/sane -name 'libsane-hpaio.so*' -print -quit)\"")
+            client.succeed("test -x ${hp}/lib/cups/backend/hp")
+            client.succeed("test ! -e ${hp}/share/hplip/plugin.spec; test -z \"$(find ${hp}/share/hplip -path '*/plugins/*' -name '*.so' -print -quit)\"")
+            # A synthetic SANE device; test backend only in its private directory.
+            client.succeed(as_user("mkdir -p ~/sane-test; printf 'test\\n' > ~/sane-test/dll.conf; cp ${pkgs.sane-backends}/etc/sane.d/test.conf ~/sane-test/; SANE_CONFIG_DIR=$HOME/sane-test scanimage -L | tee ~/sane-devices; grep -F 'test:0' ~/sane-devices; SANE_CONFIG_DIR=$HOME/sane-test scanimage -d test:0 --format=pnm > ~/sane-test.pnm; test $(stat -c %s ~/sane-test.pnm) -gt 100"))
+            print("HP_OPEN_DRIVER_LOCAL_CUPS_SYNTHETIC_SANE_PASS", sockets)
+    except Exception as exc:
+        print("HP_LOCAL_BACKEND_FAIL", str(exc))
+        failures.append("local CUPS/SANE or session check")
 
     with subtest("Actual HP Device Manager desktop entry as logged-in user"):
         entries = client.succeed("grep -l '^Exec=.*hp-toolbox' /run/current-system/sw/share/applications/*.desktop").strip().splitlines()
@@ -79,5 +87,6 @@ in pkgs.testers.runNixOSTest {
         print("HP_NATIVE_DESKTOP_ENTRY_LAUNCH_PASS", entry)
 
     print("HP_NATIVE_GUI_OPEN_NO_PHYSICAL_PRINTER_PASS")
+    assert not failures, failures
   '';
 }
