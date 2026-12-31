@@ -79,19 +79,19 @@ in pkgs.testers.runNixOSTest {
         if ${if kde then "True" else "False"}:
             client.wait_until_succeeds(as_user("systemctl --user show-environment | grep '^DISPLAY='"), timeout=datetime.timedelta(seconds=90))
             client.wait_until_succeeds(as_user("systemctl --user is-active graphical-session.target"), timeout=datetime.timedelta(seconds=90))
-        # Inherit the exact panel environment, as its application menu does.
-        # Only the four relevant display vars are printed in this disposable VM.
-        launch = "import os,subprocess,sys; p=subprocess.check_output(['pgrep','-u','1000','-x',sys.argv[1]],text=True).splitlines()[0]; e=dict(x.split('=',1) for x in open('/proc/'+p+'/environ','rb').read().decode().split(chr(0)) if '=' in x); print({k:e.get(k) for k in ('DISPLAY','WAYLAND_DISPLAY','XAUTHORITY','XDG_SESSION_TYPE')},flush=True); os.execvpe('gio',['gio','launch',sys.argv[2]],e)"
-        panel = "${if kde then "plasmashell" else "xfce4-panel"}"
-        client.succeed(as_user("python3 -c " + shlex.quote(launch) + " " + panel + " " + shlex.quote(entry) + " > ~/hp-launch.log 2>&1"))
-        print("HP_REAL_SESSION_DISPLAY", client.succeed(as_user("cat ~/hp-launch.log")))
+        # Reuse the already validated RC3 native application launch method.
+        # Plasma uses its imported user-manager environment; Xfce uses its
+        # actual LightDM X11 display and authority path.
+        display_args = "${if kde then "" else "--setenv=DISPLAY=:0 --setenv=XAUTHORITY=/home/rc3test/.Xauthority"}"
+        print("HP_REAL_SESSION_DISPLAY", client.succeed(as_user("systemctl --user show-environment | grep -E '^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_SESSION_TYPE)=' || true")))
+        client.succeed(as_user("systemd-run --user --collect --property=ExitType=cgroup " + display_args + " --unit hp-menu-lab gio launch " + shlex.quote(entry)))
         try:
             client.wait_until_succeeds("pgrep -u rc3test -f 'toolbox[.]py|hp-toolbox' >/dev/null", timeout=datetime.timedelta(seconds=45))
             # There is no physical HP printer in this VM; the actual toolbox
             # or its legitimate no-device dialog is the expected visible UI.
             client.wait_for_text(r"(?i)HP Device Manager|HP Device|No Installed|No HP Devices|Setup Device|Gestor de dispositivos|dispositivos HP", timeout=datetime.timedelta(seconds=90))
         finally:
-            print("HP_LAUNCH_JOURNAL", client.succeed(as_user("cat ~/hp-launch.log; journalctl --user -n 100 --no-pager | grep -E 'toolbox|hplip|qt.qpa' || true")))
+            print("HP_LAUNCH_JOURNAL", client.succeed(as_user("journalctl --user -u hp-menu-lab -n 100 --no-pager")))
             client.screenshot("hp-device-manager-${desktop}")
             print("HP_DEVICE_MANAGER_SCREEN_OCR", client.get_screen_text())
         time.sleep(3)
