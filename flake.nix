@@ -51,6 +51,8 @@
       # Explicitly run on dedicated CI runners; not full ISO builds and not release gates yet.
       rc3-native-kde = import ./tests/rc3-native.nix { inherit pkgs; desktop = "kde"; };
       rc3-native-xfce = import ./tests/rc3-native.nix { inherit pkgs; desktop = "xfce"; };
+      rc3-hplip-native-kde = import ./tests/hplip-native.nix { inherit pkgs; desktop = "kde"; };
+      rc3-hplip-native-xfce = import ./tests/hplip-native.nix { inherit pkgs; desktop = "xfce"; };
       # Real notification transport test runs under a fresh, private D-Bus
       # outside the package builder's sandbox, never on a user's session bus.
       notification-dbus-test = let
@@ -141,7 +143,8 @@ CONF
           && !cfg.services.printing.openFirewall && !cfg.services.printing.defaultShared
           && !cfg.services.printing.browsing && !cfg.services.saned.enable && !cfg.hardware.sane.openFirewall
           && cfg.services.system-config-printer.enable
-          && builtins.elem "hplip" (map nixpkgs.lib.getName cfg.services.printing.drivers)
+          && builtins.any (p: toString p == toString (pkgs.hplip.override { withPlugin = false; withQt5 = true; })) cfg.services.printing.drivers
+          && builtins.any (p: toString p == toString (pkgs.hplip.override { withPlugin = false; withQt5 = true; })) cfg.hardware.sane.extraBackends
           && builtins.any (p: toString p == toString pkgs.sane-airscan) cfg.hardware.sane.extraBackends
           && !cfg.services.samba.enable
           && (if kde then has "kio-extras" && has "kio-fuse" && has "print-manager" else cfg.services.gvfs.enable && has "gvfs")
@@ -240,7 +243,7 @@ CONF
       # binaries so a future pin cannot silently remove native SMB support.
       rc3-default-apps = let
         tb = import ./packages/thunderbird-es.nix { inherit pkgs; };
-        hp = pkgs.hplip.override { withPlugin = false; withQt5 = false; };
+        hp = pkgs.hplip.override { withPlugin = false; withQt5 = true; };
         cfg = (installed "kde").config;
         sane = cfg.environment.etc."sane-libs".source;
       in pkgs.runCommand "ayusos-default-apps-payload" { nativeBuildInputs = [ pkgs.python3 ]; } ''
@@ -262,6 +265,9 @@ CONF
         test -x ${pkgs.simple-scan}/bin/simple-scan
         test -n "$(find ${hp}/lib/sane -name 'libsane-hpaio.so*' -print -quit)"
         test -n "$(find ${hp}/lib/cups/backend -name hp -print -quit)"
+        test -x ${hp}/bin/hp-toolbox
+        test -n "$(grep -l '^Exec=.*hp-toolbox' ${hp}/share/applications/*.desktop)"
+        test ! -f ${hp}/share/hplip/plugin.spec
         test -n "$(find -L ${sane} -name 'libsane-airscan.so*' -print -quit)"
         test -z "$(find ${hp}/share/hplip -path '*/plugins/*' -name '*.so' -print -quit)"
         test -n "$(find ${pkgs.kdePackages.kio-extras} -name smb.so -print -quit)"
