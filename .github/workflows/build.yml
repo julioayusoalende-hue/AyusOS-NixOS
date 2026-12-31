@@ -1,83 +1,140 @@
-name: Validate and build AyusOS
+name: Exact RC3 TESTING KDE remaining GUI and factory checks (component lab)
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/rc3-focus-kde-ffbd2a7]
 permissions:
   contents: read
+  actions: read
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
+  native-iso:
     strategy:
       fail-fast: false
       matrix:
-        desktop: [kde, xfce]
+        include:
+          - desktop: kde
+            sha256: "497b7fd306db19f91e0927ddb7fff6883002f70bf4e9c5d1cb95fe86d66627d8"
+            bytes: "5342883840"
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
-        run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
         with:
+          fetch-depth: 2
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          path: source
+          persist-credentials: false
+      - name: Require CI-only harness and independently clean exact product source
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git -C harness rev-parse HEAD^)" = ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          test "$(git -C source rev-parse HEAD)" = ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          test "$(git -C source rev-parse HEAD^{tree})" = c09c146e26f827acadc6ebbd91766c417108c756
+          test "$(cat source/config/testing-channel.json)" = null
+          test -z "$(git -C source status --porcelain)"
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc3-qa/|^\.github/workflows/build\.yml$'; then exit 1; fi
+      - name: Preflight only ephemeral runner storage
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          df -h "$RUNNER_TEMP"
+          before=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          if (( before < 35 * 1024**3 )); then
+            for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
+              if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then
+                du -sh "$path" || true
+                sudo rm -rf -- "$path"
+              fi
+            done
+          fi
+          after=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          printf 'RUNNER_AVAILABLE_BYTES_BEFORE=%s AFTER=%s\n' "$before" "$after"
+          test "$after" -ge "$((28 * 1024**3))"
+      - name: Install only ephemeral runner VM and OCR tools
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_ACTIONS" = true
+          test -c /dev/kvm
+          sudo systemctl mask --runtime smbd.service nmbd.service
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr tesseract-ocr-spa python3-pil samba smbclient acl
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          python3 harness/ci/rc3-qa/test_harness.py
+          python3 -B harness/ci/rc3-qa/guest-tools/test_serial_control.py
+          python3 -B harness/ci/rc3-qa/guest-tools/manual-install/test_manual_install.py
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52844013131
           name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
-          retention-days: 14
-  verify-testing:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require independent approval
+          path: candidate
+      - name: Verify the exact original saved ISO, identity proof and metadata
         env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
+          EXPECTED_SHA: ${{ matrix.sha256 }}
+          EXPECTED_BYTES: ${{ matrix.bytes }}
+          DESKTOP: ${{ matrix.desktop }}
         run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
+          set -euo pipefail
+          mapfile -t images < <(find candidate -type f -name "AyusOS-NixOS-RC3-TESTING-$DESKTOP.iso")
+          test "${#images[@]}" -eq 1
+          iso=$(realpath "${images[0]}")
+          test "$(sha256sum "$iso" | cut -d ' ' -f1)" = "$EXPECTED_SHA"
+          test "$(stat -c '%s' "$iso")" = "$EXPECTED_BYTES"
+          test "$(cat candidate/metadata/COMMIT)" = ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43
+          test "$(cat candidate/metadata/TREE)" = c09c146e26f827acadc6ebbd91766c417108c756
+          test "$(cat candidate/metadata/SOURCE-NAR)" = sha256-KOoxffMQq2gRHjUlO4C6iGgdngLOqEAZBgiFqKi1v34=
+          grep -q '^RC3 embedded Live marker PASS;' candidate/metadata/IDENTITY-STATUS
+          grep -q '^ACTUAL_ISO_EMBEDDED_RC3_LIVE_MARKER_PASS ' candidate/metadata/ISO-CONTENT-PROOF
+          cmp candidate/metadata/flake.lock source/flake.lock
+          cmp candidate/metadata/managed-packages.json source/config/managed-packages.json
+          printf 'ISO_PATH=%s\n' "$iso" >> "$GITHUB_ENV"
+          printf 'RC3_ORIGINAL_ISO_SHA256=%s BYTES=%s\n' "$EXPECTED_SHA" "$EXPECTED_BYTES"
+          df -h "$RUNNER_TEMP"
+      - name: Prepare read-only synthetic tools
+        run: |
+          set -euo pipefail
+          python3 harness/ci/rc3-qa/recovery_boot.py "$ISO_PATH" harness/ci/rc3-qa/guest-tools
+          xorriso -as mkisofs -r -J -V RC3LAB -o "$RUNNER_TEMP/rc3-tools.iso" harness/ci/rc3-qa/guest-tools
+          sha256sum "$RUNNER_TEMP/rc3-tools.iso"
+      - name: Manual exact embedded profile and independent native component checks
+        env:
+          DESKTOP: ${{ matrix.desktop }}
+          EXPECTED_SHA: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 harness/ci/rc3-qa/run-rc3-qa.py \
+            --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" --desktop "$DESKTOP" \
+            --tools-iso "$RUNNER_TEMP/rc3-tools.iso" --work "$RUNNER_TEMP/rc3-lab-$DESKTOP" \
+            --report "$RUNNER_TEMP/rc3-qa-$DESKTOP.json" --manual-profile --focus-missing
+      - name: Sanitize and hash evidence only; never upload VM disks
+        id: sanitize
+        if: always()
+        env:
+          DESKTOP: ${{ matrix.desktop }}
+        run: |
+          set -euo pipefail
+          if [ -f "$RUNNER_TEMP/rc3-qa-$DESKTOP.json" ]; then
+            python3 harness/ci/rc3-qa/sanitize-evidence.py "$RUNNER_TEMP/rc3-lab-$DESKTOP/evidence" "$RUNNER_TEMP/rc3-qa-$DESKTOP.json"
+          else
+            echo "No report: setup did not reach actual installed-image test"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.sanitize.outcome == 'success'
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
+          name: rc3-focus-remaining-${{ matrix.desktop }}-unsigned-lab
+          path: |
+            ${{ runner.temp }}/rc3-lab-${{ matrix.desktop }}/evidence/
+            ${{ runner.temp }}/rc3-qa-${{ matrix.desktop }}.json
+          if-no-files-found: warn
+          retention-days: 7
