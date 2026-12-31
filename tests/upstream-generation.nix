@@ -73,7 +73,6 @@ in oldPkgs.testers.runNixOSTest {
     system.extraDependencies=[newSystem signedFixture oldLock newLock];
   };
   testScript = ''
-    import time, datetime, shlex
     machine.start()
     def desktop_ready():
         machine.wait_for_unit("graphical.target")

@@ -1,7 +1,7 @@
 name: NixOS exact upstream real generation and GRUB rollback lab
 on:
   push:
-    branches: [ci/nixos-2611-upstream-generation-v3]
+    branches: [ci/nixos-2611-upstream-generation-v4]
 permissions:
   contents: read
 jobs:
