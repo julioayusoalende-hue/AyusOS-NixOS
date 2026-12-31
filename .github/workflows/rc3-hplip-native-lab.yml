@@ -1,0 +1,45 @@
+name: RC3 HP Device Manager native menu correction
+on:
+  push:
+    branches: [dot/rc3-hplip-gui-fix]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, xfce]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require this isolated branch and exact pinned Nixpkgs
+        run: |
+          test "$GITHUB_REF" = refs/heads/dot/rc3-hplip-gui-fix
+          python3 -c 'import json; d=json.load(open("flake.lock")); assert d["nodes"]["nixpkgs"]["locked"]["rev"]=="c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684"'
+          test -c /dev/kvm
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          enable_kvm: true
+      - name: Actual native HP Device Manager desktop entry and local CUPS/SANE
+        run: nix build .#rc3-hplip-native-${{ matrix.desktop }} --print-build-logs
+      - name: Compare exact open HPLIP closures (KDE runner only)
+        if: matrix.desktop == 'kde'
+        run: |
+          set -Eeuo pipefail
+          for variant in false true; do
+            p=$(nix build --no-link --print-out-paths --impure --expr "let pkgs=(builtins.getFlake (toString ./. )).inputs.nixpkgs.legacyPackages.x86_64-linux; in pkgs.hplip.override {withQt5=$variant;withPlugin=false;}")
+            echo "HPLIP_WITHQT5=$variant"
+            nix path-info --json --closure-size "$p"
+          done
+      - name: Save actual HP device manager screenshot
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc3-hplip-native-${{ matrix.desktop }}-evidence
+          path: result/*.png
+          retention-days: 7
+          if-no-files-found: warn
