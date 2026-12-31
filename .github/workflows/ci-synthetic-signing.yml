@@ -1,0 +1,57 @@
+name: Isolated synthetic NixOS download signing QA
+on:
+  push:
+    branches:
+      - ci/nixos-download-signing-synthetic-20261231
+permissions: {}
+jobs:
+  sign:
+    name: synthetic-sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      root_pin: ${{ steps.bundle.outputs.root_pin }}
+      handoff_b64: ${{ steps.bundle.outputs.handoff_b64 }}
+      artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 test_lab.py
+          python3 test_index.py
+          python3 test_signer.py
+          python3 test_fetch.py
+        working-directory: ci/synthetic-signing
+      - id: bundle
+        run: python3 synthetic_ci.py
+        working-directory: ci/synthetic-signing
+      - id: artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nixos-signing-synthetic-public
+          path: ci/synthetic-signing/synthetic-bundle/*
+          if-no-files-found: error
+          retention-days: 7
+  verify:
+    name: synthetic-verify
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 synthetic-verify.py
+        working-directory: ci/synthetic-signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROOT_PIN: ${{ needs.sign.outputs.root_pin }}
+          HANDOFF_B64: ${{ needs.sign.outputs.handoff_b64 }}
+          ARTIFACT_ID: ${{ needs.sign.outputs.artifact_id }}
