@@ -1,7 +1,7 @@
 name: Lean exact NixOS UEFI GRUB generation and rollback
 on:
   push:
-    branches: [ci/nixos-2611-upstream-generation-lean-v5]
+    branches: [ci/nixos-2611-upstream-generation-lean-v6]
 permissions:
   contents: read
 jobs:
