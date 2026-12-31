@@ -1,0 +1,730 @@
+{
+  "commit": "ffbd2a7b0ec6a59d000a76e220884c0c3fe43f43",
+  "files": {
+    ".github/workflows/build.yml": {
+      "mode": "100644",
+      "sha256": "8860b1adcfa23062a6c9bd9d97b789afacb4f5ab27a740b9f25909af32c7d63c"
+    },
+    ".gitignore": {
+      "mode": "100644",
+      "sha256": "d1615896fef1b4d8d511dcec94efcb808f9fd6f4895ea813ee975891b761a42b"
+    },
+    "LICENSE": {
+      "mode": "100644",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "LICENSES/GPL-2.0-or-later.txt": {
+      "mode": "100644",
+      "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
+    },
+    "LICENSES/LGPL-2.0-or-later.txt": {
+      "mode": "100644",
+      "sha256": "86dc99d7e5060915ab1dfc1378b7dd351c62088bfa74067e8aa1868c6fdba7d8"
+    },
+    "README.md": {
+      "mode": "100644",
+      "sha256": "b9711900386b0e05c3a0f3443494fe05dfe6b77aebd68d9ca062739fa4e6746b"
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "mode": "100644",
+      "sha256": "bcd2eaf3f0b6fd14884b64f88af0b4c6d0d22a987df435204031c588031d7cca"
+    },
+    "assets/bazaar-panel/README.md": {
+      "mode": "100644",
+      "sha256": "e9e78ac6c7591fe50103469f5e9f6718163f7499b05eb48b836c2fbd0f59d18a"
+    },
+    "assets/bazaar-panel/io.github.kolunmi.Bazaar.Source.svg": {
+      "mode": "100644",
+      "sha256": "86a25b41fe396e85f6efc4642d3be88f37a7e98e62f565a68b537ba98fff405d"
+    },
+    "assets/bazaar-panel/io.github.kolunmi.Bazaar.svg": {
+      "mode": "100644",
+      "sha256": "185aee876fc16e749a7dd0b9b435d0cd9146c0426133312f3aa92ecd15d106cb"
+    },
+    "assets/quietud-de-jade/ayusos-logo.png": {
+      "mode": "100644",
+      "sha256": "6dc510fb95a2e9ced4d7985ffb01c9e000f3434e689b84fc023fbefabb2d6c3c"
+    },
+    "assets/quietud-de-jade/claro.png": {
+      "mode": "100644",
+      "sha256": "4d88b3a06fb127037ef19bc1a85406dae8575087a6985b63bef5eb7fbf6b63ba"
+    },
+    "assets/quietud-de-jade/claro.svg": {
+      "mode": "100644",
+      "sha256": "d3e7c690bf3c44dc78522966c90b1284839f4bf9ba21cd363d6c35a312b34b00"
+    },
+    "assets/quietud-de-jade/oscuro.png": {
+      "mode": "100644",
+      "sha256": "5560a4d27ab386be42179d53c43e188800de50b56d3328e468b1985d8885dacc"
+    },
+    "assets/quietud-de-jade/oscuro.svg": {
+      "mode": "100644",
+      "sha256": "2c300483a2a1e960c8918cf17e2cb3e2bd5624f97e29fb6bf6130bd8fd9c47a6"
+    },
+    "assets/quietud-de-jade/provenance.json": {
+      "mode": "100644",
+      "sha256": "0a53c73920edbd924e3adb2e256fb472a927cf095e92bd0461e83663d6dba27b"
+    },
+    "assets/rolling/AyusOSRolling.colors": {
+      "mode": "100644",
+      "sha256": "205776f25014a7cb1080970ae2a8ae951c7325c0e86a41e893ca81c6e068b7e6"
+    },
+    "assets/rolling/LICENSE": {
+      "mode": "100644",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "assets/rolling/breezerc": {
+      "mode": "100644",
+      "sha256": "3d76c104fa69f4dd3c54afb8a43ca8054653ea67852ec2f9470c0a4c1908b8b7"
+    },
+    "assets/rolling/cumbre-de-jade/claro.jpg": {
+      "mode": "100644",
+      "sha256": "33b8404c76ad76a5d9ac42081a61f948465093554c62baafd561d08e39a7a045"
+    },
+    "assets/rolling/cumbre-de-jade/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "575167b6dbe2e0c6f897360ceba43a839fb033f720fdc08b5ffec10384d84f8a"
+    },
+    "assets/rolling/fastfetch/ayusos-small.txt": {
+      "mode": "100644",
+      "sha256": "778a93b0c9d5560df8fc820222c76d3d23b34a76952de268d5d84a53385a4d4f"
+    },
+    "assets/rolling/fastfetch/ayusos.txt": {
+      "mode": "100644",
+      "sha256": "e5faa8e34f2457b5a695ef68cad7e2745dd1a4eb32db0954738a555d6000306d"
+    },
+    "assets/rolling/fastfetch/config.jsonc": {
+      "mode": "100644",
+      "sha256": "1db576c5d22ed9785bd0914a3bb27dbefd30301bc8cb87398e0397db600e021c"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-bienvenida.png": {
+      "mode": "100644",
+      "sha256": "b3457ffcad8a6be564cdf6991cbd525bf04c2ab3da2852c72194ed54b24e7386"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-inicio.png": {
+      "mode": "100644",
+      "sha256": "9e5103404af4f3711822d352668507a6f5fe5d6a9a48115779624dfd73a97981"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-instalar.png": {
+      "mode": "100644",
+      "sha256": "b0402c3ac829c30d73e0adabe3fb057992679b0c842d0aa69ad6c504a12a64ad"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-kernel.png": {
+      "mode": "100644",
+      "sha256": "5346f58ba887cf90f360e6188c4b30fafa00cc67b621e81452ed0fed84a44db4"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-planificador.png": {
+      "mode": "100644",
+      "sha256": "37a7bfea0a475be2a32648339ba2aa31f2489ffa0201816f91a4e2c451e79a99"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-software.png": {
+      "mode": "100644",
+      "sha256": "17d57f1e8e30227478fff1b0dc3a95fdf4caf0e96c492ae2ccc7a9f9c10e9cab"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/ayusos-update.png": {
+      "mode": "100644",
+      "sha256": "1be1e4297d232e36465be249fa8238d4df09bd432fcea957139b6023e1429d50"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/cachyos-pi.png": {
+      "mode": "100644",
+      "sha256": "17d57f1e8e30227478fff1b0dc3a95fdf4caf0e96c492ae2ccc7a9f9c10e9cab"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/cachyos.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/calamares.png": {
+      "mode": "120000",
+      "sha256": "81aec66c2798f02d9a8c9352f2059f2c243b85c136e2275358e3ffc241e94a23"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/distributor-logo-cachyos.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/distributor-logo.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/org.cachyos.KernelManager.png": {
+      "mode": "120000",
+      "sha256": "b6890b53996299dd44df7cc462d9dc61fbd761477885ecd139d23dec88a120c2"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/org.cachyos.hello.png": {
+      "mode": "120000",
+      "sha256": "feae9320608d27700e52023c95dbb9faf4eee568a7fd4aeb0872d214c1a0daba"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/org.cachyos.scx-manager.png": {
+      "mode": "120000",
+      "sha256": "5864c3877af0533a8859079f9c67dbbde0b781fa902eb92ba724ed3b1adad46f"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/org.kde.kinfocenter.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/start-here-kde-plasma.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/start-here-kde.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/128x128/apps/start-here.png": {
+      "mode": "120000",
+      "sha256": "07a2d13951685e6f963dda7454bdf6436f784acebdf9ee865ef192636f0163be"
+    },
+    "assets/rolling/icons/AyusOS/index.theme": {
+      "mode": "100644",
+      "sha256": "cd400c67c581d53276027627060b4c581116445d0dab7ec7c08e9ec9184e1c51"
+    },
+    "assets/rolling/kdeglobals": {
+      "mode": "100644",
+      "sha256": "677172e6f520630e9a24269d5106caae16a87575af55c0793697dd27680a5da2"
+    },
+    "assets/rolling/look-and-feel/org.ayusos.rolling.desktop/contents/colors": {
+      "mode": "100644",
+      "sha256": "205776f25014a7cb1080970ae2a8ae951c7325c0e86a41e893ca81c6e068b7e6"
+    },
+    "assets/rolling/look-and-feel/org.ayusos.rolling.desktop/contents/defaults": {
+      "mode": "100644",
+      "sha256": "119899196fa56d3298c7c4b4a720bbf418a9e478ec79647fd4ab3af6a16ab80b"
+    },
+    "assets/rolling/look-and-feel/org.ayusos.rolling.desktop/contents/layouts/org.kde.plasma.desktop-layout.js": {
+      "mode": "100644",
+      "sha256": "b27e4775e85b15524511cfd38ceed428099734c81c1c3e17bed61fac6addedff"
+    },
+    "assets/rolling/look-and-feel/org.ayusos.rolling.desktop/contents/previews/fullscreenpreview.jpg": {
+      "mode": "100644",
+      "sha256": "360c449f3e86d40d49f78ab06b68aeee5957ac586eda7764cdbcdb62c99009f7"
+    },
+    "assets/rolling/look-and-feel/org.ayusos.rolling.desktop/contents/previews/preview.png": {
+      "mode": "100644",
+      "sha256": "8c8f9a40f1f804442537c07ae564d2fe366590c555b02b03cdce5ae5c57110e2"
+    },
+    "assets/rolling/look-and-feel/org.ayusos.rolling.desktop/metadata.json": {
+      "mode": "100644",
+      "sha256": "c4c4428b9c13a38aecc39882440a2bdd8c5963769170c847e52a5a3c30a2d560"
+    },
+    "assets/rolling/provenance.json": {
+      "mode": "100644",
+      "sha256": "f8c98979c9e67d01933b564520c236e778a0eccedc0530ba61221df661ad67cf"
+    },
+    "assets/rolling/wallpapers/anillo-de-bruma/claro.jpg": {
+      "mode": "100644",
+      "sha256": "5f2a5eb04863e2416738043f894d834f75ad4cb2891e59b71b705057e345853b"
+    },
+    "assets/rolling/wallpapers/anillo-de-bruma/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "1d732cb57259763c5aec046b37807ec60ab03f049dcabb0c974cc52bd522f6e2"
+    },
+    "assets/rolling/wallpapers/blason-ayuso/claro.jpg": {
+      "mode": "100644",
+      "sha256": "9f997e0f159c9a16d004176a20916bce9c05457062c42d51ac457e5b66a119c2"
+    },
+    "assets/rolling/wallpapers/blason-ayuso/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "d91aa9316101ea8e1fec117845a35af50085858b9983e10dbbc1fc94a78fcddb"
+    },
+    "assets/rolling/wallpapers/costa-del-flysch/claro.jpg": {
+      "mode": "100644",
+      "sha256": "6675f0a2dcaff52aff37ef20abfaf8a6f97970d7e0cc49c7d6f0a9396bb0ff22"
+    },
+    "assets/rolling/wallpapers/costa-del-flysch/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "a81a482f9088d60057340e024f443f446c8ba460e43046878d85a98873c3292d"
+    },
+    "assets/rolling/wallpapers/falla-de-jade/claro.jpg": {
+      "mode": "100644",
+      "sha256": "da9f3400b254b0f84232b5659114c6ecad4ea08da7c8f50b2a0500001bfab6b7"
+    },
+    "assets/rolling/wallpapers/falla-de-jade/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "f27b527768ab03f32a472a22ebc7f09845429f502514b4037e4a427d5fc4b834"
+    },
+    "assets/rolling/wallpapers/lavanda-de-la-alcarria/claro.jpg": {
+      "mode": "100644",
+      "sha256": "93ad2d33799ad2a0dd42794fe43837b142e7c3058fbe277b0cbf3cf52f71128d"
+    },
+    "assets/rolling/wallpapers/lavanda-de-la-alcarria/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "b87f0b89e841256485567d5c223544ae42aec9733d3b99a0e5eab1364c6913d4"
+    },
+    "assets/rolling/wallpapers/madrid-gran-via/claro.jpg": {
+      "mode": "100644",
+      "sha256": "59c3f04f65132ae617139b5f3aecc14942e5d6c7ddb400af03a50ada3fa4b9e7"
+    },
+    "assets/rolling/wallpapers/madrid-gran-via/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "8cb7b28f09164b8dac3764f014766a1cbf6a1b6aa18312abcf4549f7bd7fed7d"
+    },
+    "assets/rolling/wallpapers/patio-de-azahar/claro.jpg": {
+      "mode": "100644",
+      "sha256": "6426cf6dd2c91084e9b6851a67b5adccd90bf7d9802dbafd3a404e77c9cc60eb"
+    },
+    "assets/rolling/wallpapers/patio-de-azahar/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "b26ecd9bfb79ff630d41a39580ceffc69ca802622686d7a6e80ffcb7d6baa871"
+    },
+    "assets/rolling/wallpapers/pulso-de-terminal/claro.jpg": {
+      "mode": "100644",
+      "sha256": "1c40fb2a3f7729a604cc9c06fc708be78d41d48bc9b719350701364bdb31c278"
+    },
+    "assets/rolling/wallpapers/pulso-de-terminal/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "64435b4ba568dc977d437edd36d7f36e898945e9a6246d8821061afb12e8a708"
+    },
+    "assets/rolling/wallpapers/teide-de-obsidiana/claro.jpg": {
+      "mode": "100644",
+      "sha256": "27695f435c148354c9f80cd772005e3d1a3e56a2d50c780c1e8c8f85f6143dbe"
+    },
+    "assets/rolling/wallpapers/teide-de-obsidiana/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "1b43025b4ad63c9ff73ec3c476489d9b79c5726be11d27baac4dab969c7b926c"
+    },
+    "assets/rolling/wallpapers/tempestad/claro.jpg": {
+      "mode": "100644",
+      "sha256": "839f18e47181e9c3755f76045b5c2f838bebc9a3d148e0062c9314721319990a"
+    },
+    "assets/rolling/wallpapers/tempestad/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "5e63da5345512205156d68ace36199b44a6b7d5ce5311d9c10493e15439d39f0"
+    },
+    "assets/rolling/wallpapers/templario/claro.jpg": {
+      "mode": "100644",
+      "sha256": "3c0c069db04dc4b7585dbd8dfd8aafb39a6db74a44f711c48193c40756d219c6"
+    },
+    "assets/rolling/wallpapers/templario/oscuro.jpg": {
+      "mode": "100644",
+      "sha256": "e9f4e377d24fc82e4b6355610bfade80b9a8fe495743672f9051efe066b969a2"
+    },
+    "config/dolphinrc": {
+      "mode": "100644",
+      "sha256": "e6b79bf4c2ff5c1bbee550c2404a4c06b82fee5f962e147d0f67d26bf42c2701"
+    },
+    "config/fuzzel.ini": {
+      "mode": "100644",
+      "sha256": "ecfd384a672e580c8d298e5d95193df4c017c8f88c7dc8714f4448938668da8b"
+    },
+    "config/kwinrc": {
+      "mode": "100644",
+      "sha256": "465494f6fc70fa853dbdfaa59f951b4b9f7e6d3ca023412edbc07cd329ca17e8"
+    },
+    "config/mako": {
+      "mode": "100644",
+      "sha256": "081e4e59d7c0412aa0fca711190eefa2744b742b863303a97c9e025d211992d0"
+    },
+    "config/managed-packages.json": {
+      "mode": "100644",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "config/niri.kdl": {
+      "mode": "100644",
+      "sha256": "87535df6dfc5cfdeb13208add36c800fff0b712fc46ca5a587433f57b8413e90"
+    },
+    "config/swaylock": {
+      "mode": "100644",
+      "sha256": "c930ac6780e8bb62892bf6de2d5996e36064e57cdc0f3ca81239ac74c5d10420"
+    },
+    "config/testing-channel.json": {
+      "mode": "100644",
+      "sha256": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+    },
+    "config/waybar.css": {
+      "mode": "100644",
+      "sha256": "909a7520c1dfe919d3040aa7f5bad3f410bc4c84b96ebd8c87c6cd7956b121c1"
+    },
+    "config/waybar.json": {
+      "mode": "100644",
+      "sha256": "0588ded025222a03efb23e26f8a5cfddab783d9091e03c8b66e2114f14b38a36"
+    },
+    "config/xfce-docklike.rc": {
+      "mode": "100644",
+      "sha256": "95a8e2e19ab63a2c37c92f34576c0392df1c3a19f8da72df1c42c2e4bef6f106"
+    },
+    "config/xfce-panel.xml": {
+      "mode": "100644",
+      "sha256": "793045acab655f34d9f9d5e58848603383772347191c72e673b2d2ee4a9f31b7"
+    },
+    "docs/BACKUPS.md": {
+      "mode": "100644",
+      "sha256": "11967687bb55dd5bebe8d0714806d79074ebf0225e531aeb1697254077abbbb8"
+    },
+    "docs/BUILD.md": {
+      "mode": "100644",
+      "sha256": "807c9bd7eba2f7d112ea887a7f0d5cd6893bca83d19159f44cc34ddc739bc436"
+    },
+    "docs/CACHYOS-BUILDER.md": {
+      "mode": "100644",
+      "sha256": "1026fdf6057701747564dc8b60c4260c33984034e82c164808d198b08f95cc33"
+    },
+    "docs/FACTORY-RESET.md": {
+      "mode": "100644",
+      "sha256": "89f308447a0427fa22ac84cf7a8604f5087d280bc67d6278f153df05a9012ed2"
+    },
+    "docs/MAINTENANCE.md": {
+      "mode": "100644",
+      "sha256": "b6fe75a41241245b7f25ca43a8a529b342c46659073d4a87cc9fd33c794ffd94"
+    },
+    "docs/RC2-DESKTOP.md": {
+      "mode": "100644",
+      "sha256": "e8c9a91f8e3f98b50383496245a45a4eb2badc709fec5ff29381eb2d16a1e916"
+    },
+    "docs/RC3-DEFAULT-APPS.md": {
+      "mode": "100644",
+      "sha256": "0bdaa7a135bb28d709241d012db39eed396e4715417883d566e11ae19774553a"
+    },
+    "docs/STATUS.md": {
+      "mode": "100644",
+      "sha256": "520f38ea208e7e15272b404e66581fa64fb34664be7b1f2c40c000a8c08809a6"
+    },
+    "flake.lock": {
+      "mode": "100644",
+      "sha256": "13a2e1a9a856248a8df4b7de7af175e46f38166f2a9c94baa559d6e64e85e862"
+    },
+    "flake.nix": {
+      "mode": "100644",
+      "sha256": "2af7af202a38fab251c32f4094ae8a9e7e207095e60723a4e6ae80c7734aa9de"
+    },
+    "installer/branding/ayusos/branding.desc": {
+      "mode": "100644",
+      "sha256": "b1bb6021172b40047039986cb505e282356828d2b0c14c95dc7c809f819bdbec"
+    },
+    "installer/branding/ayusos/kde.png": {
+      "mode": "100644",
+      "sha256": "11e025c2a62569e69dcdac52c7b999a966155aee75a01deb0f73257984ee6b6d"
+    },
+    "installer/branding/ayusos/show.qml": {
+      "mode": "100644",
+      "sha256": "269d89dd7b81044bf2bf097378589b6c28bd0a9a73c4b49dffc33c81631f48ea"
+    },
+    "installer/branding/ayusos/xfce.png": {
+      "mode": "100644",
+      "sha256": "7c122bf170ae03a3bb2537accdec202e884067c0b6f56a6f2009165371384634"
+    },
+    "installer/configure.py": {
+      "mode": "100644",
+      "sha256": "cf9b8c99bc1b7d089ab5eb24dd51cdc9cab8ad4c73e2c87455266a762659e53b"
+    },
+    "installer/modules/ayusos-default-flatpaks/main.py": {
+      "mode": "100644",
+      "sha256": "5831bc6898e60b755a59cd61c3cdd15be5c730c45b098ed2907a4aa964849422"
+    },
+    "installer/modules/ayusos-default-flatpaks/module.desc": {
+      "mode": "100644",
+      "sha256": "e3dea81fd5dacd3e9369d7dd30121693318eb3032012a2e4f9fa40558bbc7989"
+    },
+    "installer/modules/ayusos-factory/main.py": {
+      "mode": "100644",
+      "sha256": "1180c7b575d683a88c52df732d1ea596f8bd796f572cf3364e38694223e46b30"
+    },
+    "installer/modules/ayusos-factory/module.desc": {
+      "mode": "100644",
+      "sha256": "e050cbadd4813723f8aa8d0a9e7d5d4d7fb3fb045ec43d5347b1b0a021b795c2"
+    },
+    "installer/modules/ayusos-preflight/main.py": {
+      "mode": "100644",
+      "sha256": "8221b52e0e1ef32ea73ff6dfeadc28252a16294937e8c3a15cac748113724b84"
+    },
+    "installer/modules/ayusos-preflight/module.desc": {
+      "mode": "100644",
+      "sha256": "c79f67bf71af96b212d27124f9b875d4614aa36f5e55a01b4811babc018f1a6e"
+    },
+    "installer/nixos-es.po": {
+      "mode": "100644",
+      "sha256": "f68270efc548b43b5bdfccb802ed746df38eb75c4f636b5b7833f35428c78c53"
+    },
+    "installer/patch_backend.py": {
+      "mode": "100644",
+      "sha256": "4cc8395712221ea34e2a1ba0d76f1487d3e492f605aecca01b8e7b940063e841"
+    },
+    "installer/target.py": {
+      "mode": "100644",
+      "sha256": "2db47933040c1820f8189f8a48d9ef0690202559f975d59f447f82ab3111752e"
+    },
+    "iso/boot-theme.nix": {
+      "mode": "100644",
+      "sha256": "08a482fdf264bfcb580a7a71ab2c7cc758a36bea8b39a9bdd3e6a3ace422af3f"
+    },
+    "iso/calamares-es.patch": {
+      "mode": "100644",
+      "sha256": "b88233ac3498d2e892d0d93a56d968cacf33274f1791f3bcb1ef5387b7b50e6b"
+    },
+    "iso/default.nix": {
+      "mode": "100644",
+      "sha256": "503f1db9f07931dd7ed687e989246700d056c2befb9f61245146897b1e0eac96"
+    },
+    "iso/grub-theme.txt": {
+      "mode": "100644",
+      "sha256": "1d8109520eb0399945a3d9f3272df89052bc16bb1a78c50ae8a16a601b97d8d2"
+    },
+    "iso/partition-plan.patch": {
+      "mode": "100644",
+      "sha256": "9e914aef10e7b25bcf685aefc08d42a84bd4361977a418388bdd3e73db95e00f"
+    },
+    "modules/backup.nix": {
+      "mode": "100644",
+      "sha256": "6d86d510e2a8c954844243ad8b559b3898c5cb61c053f06a4a1befb1a8cf68f4"
+    },
+    "modules/boot-branding.nix": {
+      "mode": "100644",
+      "sha256": "dc2fc29d186d5ff4a23ea0e8f118022c9c09a4baa2ab50e8ba5671c59f416709"
+    },
+    "modules/common.nix": {
+      "mode": "100644",
+      "sha256": "b7201e1e7c29ba8fb1ca93878f96b7a7c96836e05e3ac64996480375980fb09f"
+    },
+    "modules/dolphin-defaults.nix": {
+      "mode": "100644",
+      "sha256": "d12d00524c1e8ecb4760798acaec945431beec8047ce29c3dd1dd74a2d45bee3"
+    },
+    "modules/factory.nix": {
+      "mode": "100644",
+      "sha256": "0fa1678c6cd8fbcab82bcfc52d62c4c51411b6d211a78ce1ed163156820d3fce"
+    },
+    "modules/flatpak.nix": {
+      "mode": "100644",
+      "sha256": "a93bf12fe8464c4b04e7216b63861e093114f3347594e6353a806c0ee52a9569"
+    },
+    "modules/graphics.nix": {
+      "mode": "100644",
+      "sha256": "e292c1886a2f6b7283f4724bc61628f267f8e9576951c34e49756a2c89d0f015"
+    },
+    "modules/home.nix": {
+      "mode": "100644",
+      "sha256": "3bec9ddd3eb4931bbe5e632e2a3be3761cc329bbd951e3a87939444f7dd7e7b8"
+    },
+    "modules/kde.nix": {
+      "mode": "100644",
+      "sha256": "472b457aefeea36b2563037ced1952a7f03f529851151ecaac16ce049126476f"
+    },
+    "modules/maintenance.nix": {
+      "mode": "100644",
+      "sha256": "2e333147bed1b0a908d09a56ae15685118f6fb353aa7e3b6c26ddf65babc9c21"
+    },
+    "modules/peripherals.nix": {
+      "mode": "100644",
+      "sha256": "aac17a154e6e8d62495b9e5ad8e334d07a76b18e291bac8da1af452e5271b3b8"
+    },
+    "modules/software.nix": {
+      "mode": "100644",
+      "sha256": "a2fee6a5fbdf9c6fddde5f3fa64d7d6a41bc29c7ddf493f18bb81d5908ddce51"
+    },
+    "modules/system.nix": {
+      "mode": "100644",
+      "sha256": "74142d853cfc49c43662e63b1a6d424992d612467aaf4014d06352d7100faa61"
+    },
+    "modules/update-notifications.nix": {
+      "mode": "100644",
+      "sha256": "9e8b3d60997b09a8e9cc60fda132c832a0c33103f583c6fc7c6e99d5147940fb"
+    },
+    "modules/xfce.nix": {
+      "mode": "100644",
+      "sha256": "0e56efea6ec37e8c0e1352ee4e15868ecb38a80f0752d3d3534c9deca4436493"
+    },
+    "packages/bazaar-panel.nix": {
+      "mode": "100644",
+      "sha256": "84d4304e4a5d4156ad569d7b2f65c86a57a5a2e52fc771a2268beaa3745e6e1e"
+    },
+    "packages/boot-art.nix": {
+      "mode": "100644",
+      "sha256": "4fa446898342c47eda0e1c801f088458a0de56833e51ce1c9a77666a787f7ab4"
+    },
+    "packages/branding.nix": {
+      "mode": "100644",
+      "sha256": "c6a5a7107310a7576e846d02ad2f0161bb9aef3a0f6fe5656ffc563468746c56"
+    },
+    "packages/calamares.nix": {
+      "mode": "100644",
+      "sha256": "7533ed88bd25a82d25023b827603b849aa5582e071645c4b40c4f720df51a698"
+    },
+    "packages/factory-tools.nix": {
+      "mode": "100644",
+      "sha256": "61cc09b96e6ad1bf47d1891d2ec9fb3d63e5a618774ceda3812d198077912cbf"
+    },
+    "packages/plasma-panel.js": {
+      "mode": "100644",
+      "sha256": "172af6b56ef5c07e5a4e0cdeb55e29a3c31beceadb5594623c3d169c8139f25e"
+    },
+    "packages/store/catalog.json": {
+      "mode": "100644",
+      "sha256": "57e7995ab2b7781bf30e8159f024749a52224eb4ef003f38fae63504fd6454f3"
+    },
+    "packages/store/default.nix": {
+      "mode": "100644",
+      "sha256": "b4f8d8cfbd25323a484370df85ed29d273ea77ed77bda510e6b2eeccd8ad1465"
+    },
+    "packages/store/gui.py": {
+      "mode": "100644",
+      "sha256": "4d3e09f840936d850bc7b516048417d9868e60122652f99250cf7829fcc4c4f5"
+    },
+    "packages/store/native.py": {
+      "mode": "100644",
+      "sha256": "75099b8b40c1e2bb9d4b39b13e34697367fb2b3d0a9c97b2309888884f7e8150"
+    },
+    "packages/thunderbird-es.nix": {
+      "mode": "100644",
+      "sha256": "2f216322b43f39d70fd325051a196de62937f8f914f42511c93b84849be635cd"
+    },
+    "packages/wallpapers.py": {
+      "mode": "100644",
+      "sha256": "34f5b608b492ffd60190293cccedb921089b23cfce01debabc5429a69eac2c0b"
+    },
+    "packages/xfce-balance-spacer.nix": {
+      "mode": "100644",
+      "sha256": "05fb4fbbffd1a00d950791d84ea3a49134e71db96ec13f0e0c93b5c1af01fa64"
+    },
+    "packages/xfce-balance-spacer/ayusos-balance-spacer.desktop": {
+      "mode": "100644",
+      "sha256": "6a8765664d83e00a1189448628c73c08ae6fe696deb6a36779941ece6908fe5a"
+    },
+    "packages/xfce-balance-spacer/spacer.c": {
+      "mode": "100644",
+      "sha256": "c8b447a7b2615656252a1e00ff0814eee0f7e95d0dea0b83675e46631a72f07d"
+    },
+    "packages/xfce-theme.nix": {
+      "mode": "100644",
+      "sha256": "00d158d9c387ce962a7c491d4a4c7379ee9c1286b4eff264067debbf5b6ee4f1"
+    },
+    "packages/xfce-wallpaper.sh": {
+      "mode": "100644",
+      "sha256": "af67fed784423089da71a6198a66f136b10c898841b2e2ae4ac305b94d7784ad"
+    },
+    "scripts/backup-guide.py": {
+      "mode": "100644",
+      "sha256": "12529df6c6107d377f07c311b47dfccb6467d828cdf7c3cc408dc707274442b1"
+    },
+    "scripts/backup.py": {
+      "mode": "100644",
+      "sha256": "15c8e168f9e26bf2701533ebfa2a58c983efddbe9093725bdf2ad59ae00d5b0f"
+    },
+    "scripts/backup_notice.py": {
+      "mode": "100644",
+      "sha256": "f48c8808e6537e4e0c78df73d0b05381be6b896be65ee07447ceaa90e78789f3"
+    },
+    "scripts/build-desktop.sh": {
+      "mode": "100755",
+      "sha256": "6cb0d1b2102834208e0806f859efd86c5d28b56d54679603cd01980dcd20cb3f"
+    },
+    "scripts/check-build-host.sh": {
+      "mode": "100755",
+      "sha256": "71f607f0a2b05976bf7f34dae00c47bfdf2127528b15c194660147ebbf75dc42"
+    },
+    "scripts/dolphin-trash-defaults.sh": {
+      "mode": "100644",
+      "sha256": "170d842526f44026e96ee2f849ade99804692972306a42d500a147bafec60d49"
+    },
+    "scripts/factory-reset-gui.sh": {
+      "mode": "100644",
+      "sha256": "24cac795e3faad106008b4f0235c5b66320b990bc50c7933325edd3a3744a9da"
+    },
+    "scripts/factory_reset.py": {
+      "mode": "100644",
+      "sha256": "10b92ff75be6e0755df891d8bdd15389da9ea394604cc5a0aba0d5d7dea5c893"
+    },
+    "scripts/install-bazaar.sh": {
+      "mode": "100644",
+      "sha256": "476555660e752047c31504953f484a2e745d0f7d6cce35453bff2ffd1f2e9477"
+    },
+    "scripts/install-default-flatpaks.sh": {
+      "mode": "100644",
+      "sha256": "757ff4609a9d6ac13c7eb8dd97a8c4cb4eab899bed532ed16d73dc5bd9abfe70"
+    },
+    "scripts/launch-bazaar.sh": {
+      "mode": "100644",
+      "sha256": "b9785f15efda80dad6872071aef824a27e200a99733949c7fe490741dbb92e55"
+    },
+    "scripts/render_wallpapers.py": {
+      "mode": "100644",
+      "sha256": "a82e656045d77f11e3c269c91333951ed4cf4356a45284f3989f8293dbcaead4"
+    },
+    "scripts/run-vm.sh": {
+      "mode": "100755",
+      "sha256": "b6134c9e1611813699d7200e11544aa7ae7c1028f2647d27daefe7ed6447324c"
+    },
+    "scripts/update-system.sh": {
+      "mode": "100644",
+      "sha256": "638adfdc3f131047614f186cd89d91fb3b85212f1198a5be76591cfae9412057"
+    },
+    "scripts/update_notifications.py": {
+      "mode": "100644",
+      "sha256": "8802b4f3b4d58fe96373abe56f99535724d50bdd274af52b91520503b0e4c24b"
+    },
+    "scripts/update_system.py": {
+      "mode": "100644",
+      "sha256": "18fdbdbafc27927be00d0b19456ba98d48d0ef2b86f99ff79923522fcc5918ea"
+    },
+    "scripts/verify_testing.py": {
+      "mode": "100644",
+      "sha256": "fcac1453222e409dcb3d52dbc94286632b6cf637bd168e305c72a219de800f14"
+    },
+    "tests/check_resources.py": {
+      "mode": "100644",
+      "sha256": "2935ffa6d77bbd1e02a0b8d897f872f9a89499f246739f651cc19fa47d108c76"
+    },
+    "tests/rc3-native.nix": {
+      "mode": "100644",
+      "sha256": "73b823431a58f5441fd1f6b5d7507229b31c636adf13a45e0d12468661214aea"
+    },
+    "tests/test_backup.py": {
+      "mode": "100644",
+      "sha256": "9d6e8c178bdce6acb2bb31666dc885b9a9e270a062ed5201d732f804ec5a4c06"
+    },
+    "tests/test_backup_notice.py": {
+      "mode": "100644",
+      "sha256": "f2eef04f12a985942cb78c8abf9e36c9c9eff26c493a3f68c967ce8f0d57b11b"
+    },
+    "tests/test_bazaar.py": {
+      "mode": "100644",
+      "sha256": "fe40488ebc1e20f51628c853ca5bdd0113bba0bf155a30a2236125641dae06ec"
+    },
+    "tests/test_default_apps.py": {
+      "mode": "100644",
+      "sha256": "3ac8a429e469971d8e94a92b0dd0ca27ab1ea31d414ee3440947b823828067c0"
+    },
+    "tests/test_dolphin_defaults.py": {
+      "mode": "100644",
+      "sha256": "ed2076b6e42caaa06031e9d891d4a9a5657c24cda5d7380624483bc3f1aca927"
+    },
+    "tests/test_factory_reset.py": {
+      "mode": "100644",
+      "sha256": "05161d39f99a8e9f51ef3457f1cd9fabbad278dc4c6d2e9baafe83851853df35"
+    },
+    "tests/test_installer.py": {
+      "mode": "100644",
+      "sha256": "d8a1133a822334c4c89a2efb04f76aad59759f3d1f7e4fbac259ab5589630a9a"
+    },
+    "tests/test_kde_animations.py": {
+      "mode": "100644",
+      "sha256": "1b5fe8c12a413e9bb0852663d9ac285e6c4044f47851c2901d317943a1eaec97"
+    },
+    "tests/test_plasma_panel.py": {
+      "mode": "100644",
+      "sha256": "3f66f1a6917d2bd31bf46c64a113f962aef3d8f93c21c963f9c0ee6319416bdc"
+    },
+    "tests/test_rc2_evidence.py": {
+      "mode": "100644",
+      "sha256": "836989398968d2c064b717dc1c7eb93854ee8f589b40e35198870c870b7bb8f0"
+    },
+    "tests/test_store.py": {
+      "mode": "100644",
+      "sha256": "ab9f236b292d54c04551ef8d8e0ececb3b502a5bf3ba2ad2fec832756281d5b4"
+    },
+    "tests/test_update.py": {
+      "mode": "100644",
+      "sha256": "3e3d545b06d9431b65d89a4ebfc96d8257da3c6455e2be9ca04431f258aaa67c"
+    },
+    "tests/test_update_notification_dbus.py": {
+      "mode": "100644",
+      "sha256": "e573bcdd244b9c46e8f4086d8c5f3522ab3ce7eec21758d9449af03b78d06554"
+    },
+    "tests/test_update_notifications.py": {
+      "mode": "100644",
+      "sha256": "8319b7a350b1736d0973c0fa73939576d1248e30d2ca121766d1b63865e43929"
+    },
+    "tests/test_xfce_panel.py": {
+      "mode": "100644",
+      "sha256": "67afe696ae5187682fb42dde0721a7939e6e09a16ee7a59ae8e3a3618831abd1"
+    }
+  },
+  "tree": "c09c146e26f827acadc6ebbd91766c417108c756"
+}
