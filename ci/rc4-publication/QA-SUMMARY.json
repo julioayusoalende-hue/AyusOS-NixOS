@@ -1,0 +1,256 @@
+{
+  "approved": false,
+  "commit": "53ce7e0708052729b4689f26026750c5a652d9e9",
+  "gates": {
+    "kde": {
+      "avatar-new-account": {
+        "detail": "Rolling default and original 3 avatars hash verified; real AccountsService CreateUser inherits skeleton.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "avatar-persistence": {
+        "detail": "Selected account icon byte-identical after real clean reboot and login.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "avatar-selection": {
+        "detail": "Native KDE Hacker gallery selection and Apply; Xfce actual logged-in account AccountsService selection; re-registration preserves custom avatar.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "bazaar-install": {
+        "detail": "Actual native Bazar GUI Calculator installed from signed Flathub; not CLI install.",
+        "evidenceArtifactIds": [
+          18354766045
+        ],
+        "evidenceRunIds": [
+          53021184136
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "bazaar-remove": {
+        "detail": "Actual Bazar GUI remove action, explicit flatpak list success and exact Calculator info nonzero in both system/user scopes, final Install button visible. KDE signed fixture only prepared previously to verify removal; Xfce 052 screenshot after transient Cancelar independently verified Install final.",
+        "evidenceArtifactIds": [
+          18356510261
+        ],
+        "evidenceRunIds": [
+          53024660083
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "calamares-uefi-luks2": {
+        "detail": "Actual Calamares online installation UEFI/LUKS2/Btrfs, secondary disk byte-exact and graphical login; installation requires Internet.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "flatpak-default-apps": {
+        "detail": "Both signed default Flatpaks present after online install, qBittorrent and ISO Image Writer actual GUI confirmed offline. XFCE qBittorrent title OCR false negative independently inspected.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "hplip-native": {
+        "detail": "HP Device Manager actual registered desktop entry opens GUI; no physical printer connected. Xfce false process-name OCR outcome independently visually checked; KDE native process toolbox.py confirmed.",
+        "evidenceArtifactIds": [
+          18356510261
+        ],
+        "evidenceRunIds": [
+          53024660083
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "offline-first-boot": {
+        "detail": "Exact installed system booted with NIC down; signed defaults and identities, update channel fail closed; not offline installation.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      },
+      "plasma-animations": {
+        "detail": "Magic Lamp 100 ms actual native GUI plus Scale150/0.8/global0.5 defaults verified; runtime KWin effect load returned false in virtual GPU. Active effect on accelerated physical GPU is not verified.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "unverified"
+      },
+      "plasma-panel": {
+        "detail": "Native panel 44px fill, nonfloating panel, floating applets only; real UI and changed user height survived reboot.",
+        "evidenceArtifactIds": [
+          18352790402
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2",
+        "status": "verified"
+      }
+    },
+    "xfce": {
+      "avatar-new-account": {
+        "detail": "Rolling default and original 3 avatars hash verified; real AccountsService CreateUser inherits skeleton.",
+        "evidenceArtifactIds": [
+          18352348398
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "avatar-persistence": {
+        "detail": "Selected account icon byte-identical after real clean reboot and login.",
+        "evidenceArtifactIds": [
+          18352348398
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "avatar-selection": {
+        "detail": "Native KDE Hacker gallery selection and Apply; Xfce actual logged-in account AccountsService selection; re-registration preserves custom avatar.",
+        "evidenceArtifactIds": [
+          18352348398
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "bazaar-install": {
+        "detail": "Actual native Bazar GUI Calculator installed from signed Flathub; not CLI install.",
+        "evidenceArtifactIds": [
+          18355666609
+        ],
+        "evidenceRunIds": [
+          53024660083
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "bazaar-remove": {
+        "detail": "Actual Bazar GUI remove action, explicit flatpak list success and exact Calculator info nonzero in both system/user scopes, final Install button visible. KDE signed fixture only prepared previously to verify removal; Xfce 052 screenshot after transient Cancelar independently verified Install final.",
+        "evidenceArtifactIds": [
+          18355666609
+        ],
+        "evidenceRunIds": [
+          53024660083
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "calamares-uefi-luks2": {
+        "detail": "Actual Calamares online installation UEFI/LUKS2/Btrfs, secondary disk byte-exact and graphical login; installation requires Internet.",
+        "evidenceArtifactIds": [
+          18352348398
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "flatpak-default-apps": {
+        "detail": "Both signed default Flatpaks present after online install, qBittorrent and ISO Image Writer actual GUI confirmed offline. XFCE qBittorrent title OCR false negative independently inspected.",
+        "evidenceArtifactIds": [
+          18352348398,
+          18352833807
+        ],
+        "evidenceRunIds": [
+          53016020934,
+          53020343117
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "hplip-native": {
+        "detail": "HP Device Manager actual registered desktop entry opens GUI; no physical printer connected. Xfce false process-name OCR outcome independently visually checked; KDE native process toolbox.py confirmed.",
+        "evidenceArtifactIds": [
+          18352348398
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      },
+      "offline-first-boot": {
+        "detail": "Exact installed system booted with NIC down; signed defaults and identities, update channel fail closed; not offline installation.",
+        "evidenceArtifactIds": [
+          18352348398
+        ],
+        "evidenceRunIds": [
+          53016020934
+        ],
+        "isoSha256": "f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff",
+        "status": "verified"
+      }
+    }
+  },
+  "limits": [
+    "Calamares requires Internet; offline boot/use after normal online installation verified.",
+    "Physical HP printer not attached.",
+    "KWin Magic Lamp active compositor effect not verified on virtual GPU; native 100 ms configuration verified.",
+    "Xfce avatar selection uses actual account service; KDE native avatar gallery separately verified.",
+    "No signed updater/channel approval, no stable release."
+  ],
+  "purpose": "download-only",
+  "releaseQualified": false,
+  "scope": "20 targeted RC4 DEVELOPMENT exact-image gates, not a full stable certification or reassertion of all earlier RC3 tests. Both original ISO bytes unchanged; external RC4-TESTING label only.",
+  "summary": {
+    "kde": {
+      "pending": 1,
+      "verified": 10
+    },
+    "pending": 1,
+    "total": 20,
+    "verified": 19,
+    "xfce": {
+      "pending": 0,
+      "verified": 9
+    }
+  },
+  "tree": "4d89607e50c7f4b23a685efd40ad3bdf6ce8e420"
+}

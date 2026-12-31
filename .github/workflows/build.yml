@@ -1,83 +1,106 @@
-name: Validate and build AyusOS
+name: RC4 exact original download staging (unsigned, no release)
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+    branches: [ci/stage-rc4-exact-download-53ce7e0]
 permissions:
   contents: read
+  actions: read
 jobs:
-  checks:
+  parts:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
     strategy:
       fail-fast: false
       matrix:
-        desktop: [kde, xfce]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
+        include:
+          - desktop: kde
+            artifact_id: 18319397141
+            zip_sha: f627a1f55a415a3eccb1692ddedbcf019a000ab9bfe0e687a0b193ba459f9290
+            zip_bytes: 5353469084
+          - desktop: xfce
+            artifact_id: 18318729510
+            zip_sha: d276efba62e14ee19b1c54dc2efe5b9034343a670e9361fa46a6b69f3c0f6b3d
+            zip_bytes: 4538424479
     steps:
       - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
+        with:
+          fetch-depth: 2
+          path: staging
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 53ce7e0708052729b4689f26026750c5a652d9e9
+          path: source
+          persist-credentials: false
+      - name: Guard exact source and runner
         run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git -C staging rev-parse HEAD^)" = 53ce7e0708052729b4689f26026750c5a652d9e9
+          test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
+          test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
+          test -z "$(git -C source status --porcelain)"
+          if git -C staging diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-publication/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          avail=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          test "$avail" -ge 12000000000
+      - name: Retrieve exact original ZIP and stage verified parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESKTOP: ${{ matrix.desktop }}
+          ARTIFACT_ID: ${{ matrix.artifact_id }}
+          ZIP_SHA: ${{ matrix.zip_sha }}
+          ZIP_BYTES: ${{ matrix.zip_bytes }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/rc4-original-api.json"
+          jq -e --arg de "$DESKTOP" --arg sha "sha256:$ZIP_SHA" --argjson bytes "$ZIP_BYTES" --argjson id "$ARTIFACT_ID" '.id==$id and .name==("ayusos-RC4-DEVELOPMENT-"+$de) and .digest==$sha and .size_in_bytes==$bytes and .expired==false and .workflow_run.id==52937980335 and .workflow_run.head_sha=="26e89554840eea1ab3c4d635e918b1911d9e4bbf"' "$RUNNER_TEMP/rc4-original-api.json" >/dev/null
+          curl --fail --location --retry 3 --silent --show-error --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" -o "$RUNNER_TEMP/rc4-original.zip"
+          test "$(stat -c %s "$RUNNER_TEMP/rc4-original.zip")" = "$ZIP_BYTES"
+          test "$(sha256sum "$RUNNER_TEMP/rc4-original.zip" | cut -d ' ' -f1)" = "$ZIP_SHA"
+          python3 staging/ci/rc4-publication/stage.py split "$DESKTOP" "$RUNNER_TEMP/rc4-original.zip" source "$RUNNER_TEMP/rc4-parts" "$RUNNER_TEMP/rc4-metadata"
+          rm -- "$RUNNER_TEMP/rc4-original.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
+          name: rc4-${{ matrix.desktop }}-verified-parts
+          path: ${{ runner.temp }}/rc4-parts/
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
-  verify-testing:
-    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc4-${{ matrix.desktop }}-metadata
+          path: ${{ runner.temp }}/rc4-metadata/image.json
+          if-no-files-found: error
+          retention-days: 14
+  manifest:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
+    needs: parts
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
+        with:
+          path: staging
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 53ce7e0708052729b4689f26026750c5a652d9e9
+          path: source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rc4-*-metadata
+          path: metadata
+      - name: Create unsigned download-only manifest and exact source archive
         run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
+          set -euo pipefail
+          python3 staging/ci/rc4-publication/stage.py manifest source metadata staging/ci/rc4-publication/QA-SUMMARY.json staging/ci/rc4-publication/PUBLIC-KEY.pem "$RUNNER_TEMP/rc4-manifest"
+          cat "$RUNNER_TEMP/rc4-manifest/MANIFEST.json.sha256"
+          test ! -e "$RUNNER_TEMP/rc4-manifest/MANIFEST.json.sig"
+      - uses: actions/upload-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
+          name: rc4-unsigned-download-manifest-source
+          path: ${{ runner.temp }}/rc4-manifest/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
