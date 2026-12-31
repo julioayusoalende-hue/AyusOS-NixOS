@@ -1,8 +1,9 @@
 { lib, pkgs, ... }:
 let
-  # The open HPLIP driver is sufficient for supported printers/scanners.
-  # Do not embed proprietary plugins or the old Qt5 HP graphical suite.
-  hp = pkgs.hplip.override { withPlugin = false; withQt5 = false; };
+  # One open HPLIP package for CUPS, SANE and the HP Device Manager menu.
+  # Upstream HPLIP's graphical suite requires PyQt5 and the native Qt wrapper.
+  # Keep the optional proprietary plugin strictly excluded.
+  hp = pkgs.hplip.override { withPlugin = false; withQt5 = true; };
 in {
   services.printing = {
     enable = true;
