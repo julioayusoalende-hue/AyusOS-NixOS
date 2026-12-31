@@ -50,6 +50,7 @@
       iso-xfce = self.nixosConfigurations.ayusos-xfce.config.system.build.isoImage;
       # Explicitly run on dedicated CI runners; not full ISO builds and not release gates yet.
       rc3-native-kde = import ./tests/rc3-native.nix { inherit pkgs; desktop = "kde"; };
+      rc3-kde-corrections-native = import ./tests/rc3-kde-corrections-native.nix { inherit pkgs; };
       rc3-native-xfce = import ./tests/rc3-native.nix { inherit pkgs; desktop = "xfce"; };
       # Real notification transport test runs under a fresh, private D-Bus
       # outside the package builder's sandbox, never on a user's session bus.

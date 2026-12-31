@@ -18,7 +18,8 @@ panel.lengthMode = "fill";
 panel.hiding = "none";
 panel.opacity = "adaptive";
 panel.height = 44;
-panel.floating = true;
+// Plasma 6.8: «Solo miniaplicaciones» (applets only), not the panel itself.
+panel.floating = false;
 panel.floatingApplets = true;
 
 var leftSpacer = panel.addWidget("org.kde.plasma.panelspacer");

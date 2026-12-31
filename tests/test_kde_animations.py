@@ -44,6 +44,12 @@ class PlasmaAnimationDefaultsTests(unittest.TestCase):
         self.assertEqual(cfg.getfloat("Effect-scale", "InScale"), 0.8)
         self.assertEqual(cfg.getfloat("Effect-scale", "OutScale"), 0.8)
 
+    def test_magiclamp_duration_distinct_from_scale(self):
+        cfg = read_config(ROOT / "config/kwinrc")
+        self.assertEqual(cfg.getint("Effect-magiclamp", "AnimationDuration"), 100)
+        self.assertEqual(cfg.getint("Effect-scale", "Duration"), 150)
+        self.assertNotIn("[$i]", (ROOT / "config/kwinrc").read_text())
+
     def test_actual_kdeglobals_generator_preserves_branding(self):
         module = (ROOT / "modules/kde.nix").read_text()
         marker = 'kdeglobals = pkgs.runCommand "ayusos-kdeglobals" {} \'\'\n'
