@@ -4,7 +4,7 @@ test "$(id -u)" = 0
 test ! -e /etc/ayusos/live
 case "$(systemd-detect-virt)" in kvm|qemu) ;; *) exit 1;; esac
 serial() { cat "/sys/class/block/$1/serial" 2>/dev/null || cat "/sys/class/block/$1/device/serial"; }
-test "$(serial vda):$(serial vdb)" = "ayusos-rc3-kde-main:ayusos-rc3-kde-bak"
+case "$(serial vda):$(serial vdb)" in ayusos-rc3-kde-main:ayusos-rc3-kde-bak|ayusos-rc3-xfce-main:ayusos-rc3-xfce-bak) ;; *) exit 88;; esac
 mountpoint -q /mnt/guest
 tools=/mnt/guest/hp-native
 phase="$1"

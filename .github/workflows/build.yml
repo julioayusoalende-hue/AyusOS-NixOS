@@ -1,7 +1,7 @@
-name: Exact RC4 KDE signed HP repair native isolated simulator lab (NOT RELEASE)
+name: Exact RC4 universal network printing native lab (NOT RELEASE)
 on:
   push:
-    branches: [ci/hp-native-7f7dd6f-simfix]
+    branches: [ci/universal-printing-7f7dd6f]
 permissions:
   contents: read
   actions: read
@@ -9,6 +9,14 @@ jobs:
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 210
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - desktop: kde
+            artifact: 18319397141
+          - desktop: xfce
+            artifact: 18318729510
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,12 +33,12 @@ jobs:
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git -C harness rev-parse HEAD^)" = acb0cef63c04bffc0410da4519a1d181f11ccae4
+          test "$(git -C harness rev-parse HEAD^)" = 6987923fa6211a1d632242ade3300b56d3ea0925
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(cat source/config/testing-channel.json)" = null
           test -z "$(git -C source status --porcelain)"
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/hp-native/network\.sh$|^\.github/workflows/build\.yml$'; then exit 1; fi
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/hp-native/(network\.sh|run\.py|tty_bridge\.py|test_tty_bridge\.py|guest-tools/hp-native/(discovery|service)\.sh)$|^\.github/workflows/build\.yml$'; then exit 1; fi
           cd harness/ci/hp-native/guest-tools/hp-native
           sha256sum --check CANDIDATE-SHA256SUMS
           test "$(sha256sum hp_discovery_repair.py|cut -d' ' -f1)" = b470a45a3a3e498cb3498a3f9a5611943fbe0f71ea9765241f7873d8e25abd0c
@@ -67,6 +75,7 @@ jobs:
           if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           test -r /dev/kvm && test -w /dev/kvm
           /usr/bin/python3 harness/ci/rc4-qa/test_harness.py
+          (cd harness/ci/hp-native && /usr/bin/python3 -m unittest -v test_tty_bridge.py)
       - name: Require actual isolated simulator before downloading ISO
         run: |
           set -euo pipefail
@@ -77,13 +86,13 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: 52937980335
-          artifact-ids: '18319397141'
+          artifact-ids: ${{ matrix.artifact }}
           merge-multiple: true
           path: candidate
       - name: Verify the original saved ISO bytes and metadata, not a reconstruction
         env:
           GH_TOKEN: ${{ github.token }}
-          DESKTOP: kde
+          DESKTOP: ${{ matrix.desktop }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52937980335" | jq -e '.head_sha=="26e89554840eea1ab3c4d635e918b1911d9e4bbf" and .status=="completed"'
@@ -115,32 +124,32 @@ jobs:
           sha256sum "$RUNNER_TEMP/hp-tools.iso"
       - name: Native install plus isolated IPP/Avahi packet tests and signed repair
         env:
-          DESKTOP: kde
+          DESKTOP: ${{ matrix.desktop }}
         run: |
           set -euo pipefail
           bash harness/ci/hp-native/network.sh verify
           /usr/bin/python3 harness/ci/hp-native/run.py \
-            --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" \
-            --tools-iso "$RUNNER_TEMP/hp-tools.iso" --work "$RUNNER_TEMP/hp-lab-kde" \
-            --report "$RUNNER_TEMP/hp-native-kde.json"
+            --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" --desktop "$DESKTOP" \
+            --tools-iso "$RUNNER_TEMP/hp-tools.iso" --work "$RUNNER_TEMP/hp-lab-${DESKTOP}" \
+            --report "$RUNNER_TEMP/hp-native-${DESKTOP}.json"
       - name: Clean only uniquely created isolated simulator resources
         if: always()
         run: bash harness/ci/hp-native/network.sh cleanup
       - name: Sanitize and hash evidence only; never upload VM disks or keys
         if: always()
         env:
-          DESKTOP: kde
+          DESKTOP: ${{ matrix.desktop }}
         run: |
           set -euo pipefail
-          if [ -f "$RUNNER_TEMP/hp-native-kde.json" ]; then
-            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/hp-lab-kde/evidence" "$RUNNER_TEMP/hp-native-kde.json"
+          if [ -f "$RUNNER_TEMP/hp-native-${DESKTOP}.json" ]; then
+            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/hp-lab-${DESKTOP}/evidence" "$RUNNER_TEMP/hp-native-${DESKTOP}.json"
           else echo "No report: setup never reached VM"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hp-native-7f7dd6f-simfix-kde-UNSIGNED-LAB
+          name: universal-printing-7f7dd6f-${{ matrix.desktop }}-UNSIGNED-LAB
           path: |
-            ${{ runner.temp }}/hp-lab-kde/evidence/
-            ${{ runner.temp }}/hp-native-kde.json
+            ${{ runner.temp }}/hp-lab-${{ matrix.desktop }}/evidence/
+            ${{ runner.temp }}/hp-native-${{ matrix.desktop }}.json
           if-no-files-found: warn
           retention-days: 7
