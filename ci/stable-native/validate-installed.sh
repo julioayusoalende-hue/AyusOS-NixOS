@@ -1,10 +1,11 @@
 #!/bin/bash
 # Machine readbacks on disposable exact first-stable installs. Never on host.
 set -euo pipefail
-ed="$1" firmware="$2" mode="$3" lock="$4" cfgsha="$5" pinsha="$6" managedsha="$7" sourcesha="$8"
+ed="$1" firmware="$2" mode="$3" lock="$4" cfgsha="$5" pinsha="$6" managedsha="$7" sourcesha="$8" variant="$9"
 case "$ed" in kde|xfce);; *) exit 2;; esac
 case "$firmware" in bios|uefi);; *) exit 2;; esac
 case "$mode" in live|installed);; *) exit 2;; esac
+case "$variant" in refuse|plain|encrypted);; *) exit 2;; esac
 test "$(id -u)" = 0
 case "$(systemd-detect-virt)" in kvm|qemu);; *) exit 1;; esac
 serial() { cat "/sys/class/block/$1/serial" 2>/dev/null || cat "/sys/class/block/$1/device/serial"; }
@@ -30,18 +31,22 @@ test "$(findmnt -no FSTYPE /)" = btrfs
 findmnt -no UUID / | grep -Fx "$(findmnt -no UUID /home)"
 test -s /var/lib/ayusos/factory/manifest.json
 btrfs subvolume show /var/lib/ayusos/factory/root | grep -q UUID:
-if [ "$firmware" = uefi ]; then
+test "$firmware" = uefi
+case "$variant" in
+encrypted)
  cryptsetup luksDump /dev/vda2 | grep -Eq '^Version:[[:space:]]+2$'
  test -f /boot/grub/grub.cfg
  find /boot/EFI -iname '*.efi' -print | grep -q .
- echo NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS
-else
+ echo NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS;;
+plain)
  test -f /boot/grub/grub.cfg
  # Plain root on actual disk, not a mapper or virtual encryption layer.
  findmnt -no SOURCE / | grep -Eq '^/dev/vda[0-9]+\['
  test "$(lsblk -nr -o FSTYPE /dev/vda | grep -c crypto_LUKS || true)" = 0
- echo NATIVE_BIOS_PLAIN_BTRFS_GRUB_PASS
-fi
+ find /boot/EFI -iname '*.efi' -print | grep -q .
+ echo NATIVE_UEFI_PLAIN_BTRFS_GRUB_PASS;;
+*) exit 2;;
+esac
 test "$(sha256sum /etc/nixos/flake.lock | cut -d' ' -f1)" = "$lock"
 test "$(stat -c '%u:%a' /etc/nixos/ayusos/config/managed-packages.json)" = "0:644"
 test "$(stat -c '%u:%a' /etc/nixos/ayusos/config/kwinrc)" = "0:644"

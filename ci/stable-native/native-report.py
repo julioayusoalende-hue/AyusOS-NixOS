@@ -21,19 +21,20 @@ def finish(out,profile,identity,source,artifact,lock):
     def baseline(key,marker):
         x=obs.get(key,{})
         p=out/(key+'.txt')
-        return x.get('sha256')==sha(p) and marker in x.get('markers',[]) and marker in p.read_text()
+        return p.is_file() and not p.is_symlink() and x.get('sha256')==sha(p) and marker in x.get('markers',[]) and marker in p.read_text()
     def actual(*keys):return all(st.get(k)=='actual' for k in keys)
     def app(*keys):return all(a.get(k,{}).get('status')=='actual' for k in keys)
     base_file=file('baseline.json');app_file=file('native-app-checks.json');signed_file=file('synthetic-signed/signed-sublab.json')
     stamp={
       'live_bios':baseline('bios-live','NATIVE_LIVE_BIOS_NO_PROPRIETARY_PASS'),
-      'live_uefi':baseline('uefi-live','NATIVE_LIVE_UEFI_NO_PROPRIETARY_PASS'),
-      'installed_bios_grub_btrfs':baseline('bios-installed','NATIVE_BIOS_PLAIN_BTRFS_GRUB_PASS'),
+      'live_uefi':baseline('uefi-live','NATIVE_LIVE_UEFI_NO_PROPRIETARY_PASS') and baseline('uefi-plain-live','NATIVE_LIVE_UEFI_NO_PROPRIETARY_PASS'),
+      'bios_installer_refusal_no_disk_mutation':baseline('bios-refusal','NATIVE_BIOS_ACTUAL_INSTALLED_PREFLIGHT_REFUSAL_WITHOUT_PARTITION') and baseline('bios-refusal','NATIVE_BIOS_MAIN_SECONDARY_UNCHANGED_PASS'),
+      'installed_uefi_plain_btrfs':baseline('uefi-plain-installed','NATIVE_UEFI_PLAIN_BTRFS_GRUB_PASS'),
       'installed_uefi_luks2_btrfs':baseline('uefi-installed','NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS'),
-      'first_offline_boot':all(baseline(fw+'-installed','NATIVE_OFFLINE_REAL_DESKTOP_AND_ORIGINAL_CHANNEL_TIMER_PASS') for fw in ('bios','uefi')),
-      'official_channel_active_default':all(baseline(fw+'-installed','NATIVE_ACTUAL_MANAGED_CATALOGUE_AND_STABLE_TRUST_PASS') for fw in ('bios','uefi')),
-      'readonly_installer_secure_writable':all(baseline(fw+'-installed','NATIVE_READONLY_STORE_INSTALL_WRITABLE_SECURE_CONFIG_PASS') for fw in ('bios','uefi')),
-      'secondary_disk_unchanged':all('sha256' in obs.get(fw+'-secondary-final',{}) for fw in ('bios','uefi')) and actual('actual_final_secondary_disk_unchanged'),
+      'first_offline_boot':all(baseline(fw+'-installed','NATIVE_OFFLINE_REAL_DESKTOP_AND_ORIGINAL_CHANNEL_TIMER_PASS') for fw in ('uefi-plain','uefi')),
+      'official_channel_active_default':all(baseline(fw+'-installed','NATIVE_ACTUAL_MANAGED_CATALOGUE_AND_STABLE_TRUST_PASS') for fw in ('uefi-plain','uefi')),
+      'readonly_installer_secure_writable':all(baseline(fw+'-installed','NATIVE_READONLY_STORE_INSTALL_WRITABLE_SECURE_CONFIG_PASS') for fw in ('uefi-plain','uefi')),
+      'secondary_disk_unchanged':all('sha256' in obs.get(fw+'-secondary-final',{}) for fw in ('uefi-plain','uefi')) and baseline('bios-refusal','NATIVE_BIOS_MAIN_SECONDARY_UNCHANGED_PASS') and actual('actual_final_secondary_disk_unchanged'),
       'boot_real':actual('missed_expired_edges_forward_voluntary_boot'),
       'desktop_real_session':app('panel_shortcuts','thunderbird_native'),
       'network_real':actual('actual_installed_network_print_and_smb'),
@@ -73,7 +74,7 @@ def finish(out,profile,identity,source,artifact,lock):
         print('NATIVE_FULL_GATE_INCOMPLETE',result['pending']);raise SystemExit(3)
     # Exact evidence schema consumed by reviewed control. Include explicit
     # readonly installer proof; release control first-stable must use actual
-    # BIOS Btrfs, never ext4, and require this gate.
+    # BIOS refusal and UEFI plaintext Btrfs, and require this gate.
     evidence={}
     for gate,passed in stamp.items():
         assert passed

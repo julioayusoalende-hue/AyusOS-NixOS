@@ -2,7 +2,7 @@
 import hashlib,json,re,shutil,sys
 from pathlib import Path
 src,dest=map(Path,sys.argv[1:]);dest.mkdir(mode=0o700,parents=True,exist_ok=True)
-allow={'baseline.json','bios-live.txt','bios-installed.txt','uefi-live.txt','uefi-installed.txt',
+allow={'baseline.json','bios-live.txt','bios-refusal.txt','uefi-plain-live.txt','uefi-plain-installed.txt','uefi-live.txt','uefi-installed.txt',
        'native-app-checks.json','network-server-ready.txt','native-full-status.json','synthetic-signed/signed-sublab.json',
        'synthetic-signed/native-printer-remote.txt','synthetic-signed/native-smb.txt','synthetic-signed/native-firewall.json',
        'synthetic-signed/native-power.txt','synthetic-signed/create-feed.txt','synthetic-signed/facts.txt','synthetic-signed/native-upstream-runtime.txt'}
@@ -27,11 +27,11 @@ if src.is_dir():
         if p.is_file() and not p.is_symlink() and p.stat().st_size<=1024*1024:
             target=dest/rel;target.parent.mkdir(mode=0o700,parents=True,exist_ok=True);shutil.copyfile(p,target)
     # Actual screenshots only from explicitly safe non-authentication tags.
-    for fw in ('bios','uefi'):
+    for fw in ('bios','uefi-plain','uefi'):
         evid=src/fw/'evidence'
         if not evid.is_dir():continue
         for p in evid.glob('*.png'):
-            if p.is_file() and not p.is_symlink() and p.stat().st_size<=6*1024*1024 and re.search(r'(first-offline-desktop|native-update-availability-notification|native-magic|native-current-avatar|native-hacker|native-thunderbird|native-panel-default|native-synthetic|native-smb-share|native-smb-copy|actual-notification-opens-consent|actual-default-cancel-consent|actual-result-info|actual-manual-check-menu|brand)',p.name):
+            if p.is_file() and not p.is_symlink() and p.stat().st_size<=6*1024*1024 and re.search(r'(bios-live-no-installer-partition|first-offline-desktop|native-update-availability-notification|native-magic|native-current-avatar|native-hacker|native-thunderbird|native-panel-default|native-synthetic|native-smb-share|native-smb-copy|actual-notification-opens-consent|actual-default-cancel-consent|actual-result-info|actual-manual-check-menu|brand)',p.name):
                 target=dest/fw/p.name;target.parent.mkdir(mode=0o700,exist_ok=True);shutil.copyfile(p,target)
 files={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()}
 (dest/'EVIDENCE.json').write_text(json.dumps({'status':'DIAGNOSTIC_ONLY_NOT_RELEASE','files':files},sort_keys=True,indent=2)+'\n')

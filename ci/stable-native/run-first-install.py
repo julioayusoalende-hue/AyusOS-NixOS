@@ -48,6 +48,8 @@ def main():
     h=Path(__file__).resolve().parent
     gen=out/'transient-harness';adapt(h/'prior-rc4',gen,remote_source_commit)
     shutil.copyfile(h/'validate-installed.sh',gen/'guest-tools/validate-installed.sh')
+    shutil.copyfile(h/'bios-preflight.py',gen/'guest-tools/bios-preflight.py')
+    shutil.copyfile(source/'installer/modules/ayusos-preflight/main.py',gen/'guest-tools/bios-preflight-source.py')
     if a.signed_sublab:
         shutil.copyfile(h/'signed-lab.py',gen/'guest-tools/signed-lab.py')
         shutil.copyfile(h/'brand-runtime.sh',gen/'guest-tools/brand-runtime.sh')
@@ -60,31 +62,53 @@ def main():
     report=dict(status='INCOMPLETE_ACTUAL_FIRST_INSTALL_BASELINE_ONLY_NOT_RELEASE',identity=a.identity,
         source=remote_source_commit,profile=a.profile,artifactSha256=a.artifact_sha,lockSha256=a.lock_sha,installedLockSha256=installed_lock_sha,initialSourceState=initial_triple,observations={})
     def save(): (out/'baseline.json').write_text(json.dumps(report,indent=2)+'\n')
-    def phase(lab,fw,mode,markers):
-        text=lab.run_guest(f"bash {TOOLS_MOUNT}/validate-installed.sh {a.profile} {fw} {mode} {installed_lock_sha} {cfgsha} {initial_triple['nixpkgsSha256']} {initial_triple['managedSha256']} {initial_triple['sourceSha256']}",timeout=400,check=False)
+    def phase(lab,label,fw,variant,mode,markers):
+        text=lab.run_guest(f"bash {TOOLS_MOUNT}/validate-installed.sh {a.profile} {fw} {mode} {installed_lock_sha} {cfgsha} {initial_triple['nixpkgsSha256']} {initial_triple['managedSha256']} {initial_triple['sourceSha256']} {variant}",timeout=400,check=False)
         if lab.last_guest_rc!=0 or not all(m in text for m in markers):raise RuntimeError('Actual probe failed '+fw+' '+mode)
-        path=out/f'{fw}-{mode}.txt';path.write_text(text)
-        report['observations'][fw+'-'+mode]=dict(sha256=sha(path),markers=markers);save()
+        path=out/f'{label}-{mode}.txt';path.write_text(text)
+        report['observations'][label+'-'+mode]=dict(sha256=sha(path),markers=markers);save()
     save()
-    for fw in ('bios','uefi'):
-        lab=Lab(iso,a.profile,out/fw,tools,expected_sha=a.artifact_sha,memory=6144,firmware=fw)
+    for label,fw,variant in (('bios','bios','refuse'),('uefi-plain','uefi','plain'),('uefi','uefi','encrypted')):
+        lab=Lab(iso,a.profile,out/label,tools,expected_sha=a.artifact_sha,memory=6144,firmware=fw,encrypted=variant=='encrypted')
         ui=Calamares(lab)
         try:
+            if fw=='bios':
+                # Independent blank reference logical disk. First compare
+                # before actual Live boot, second after clean shutdown.
+                # Never launch installer UI or submit a partition job in BIOS.
+                ref=lab.work/'blank-reference.qcow2'
+                subprocess.run(['qemu-img','create','-f','qcow2',str(ref),'64G'],check=True)
+                def compare_main():
+                    assert lab.proc is None
+                    subprocess.run(['qemu-img','compare','-q','-f','qcow2','-F','qcow2',str(lab.main),str(ref)],check=True)
+                compare_main()
             lab.start('live',online=True)
             lab.wait_text(r'instalar|install|bienvenid[ao]|welcome',timeout=200)
             lab.enter_root_tty(installed=False)
-            phase(lab,fw,'live',[f'NATIVE_LIVE_{fw.upper()}_NO_PROPRIETARY_PASS'])
+            phase(lab,label,fw,variant,'live',[f'NATIVE_LIVE_{fw.upper()}_NO_PROPRIETARY_PASS'])
+            if fw=='bios':
+                cmd=fr"""p=$(nix-store -qR /run/current-system | grep -E '/[^/]+-python3-[0-9]+\.[0-9]+\.[0-9]+$' | while read -r p; do if test -x "$p/bin/python3"; then echo "$p/bin/python3"; break; fi; done); test -x "$p"; "$p" {TOOLS_MOUNT}/bios-preflight.py {a.profile}"""
+                marker='NATIVE_BIOS_ACTUAL_INSTALLED_PREFLIGHT_REFUSAL_WITHOUT_PARTITION'
+                text=lab.run_guest(cmd,timeout=300,marker=marker)
+                lab.gui();lab.screen('bios-live-no-installer-partition')
+                lab.shutdown_guest(timeout=150);compare_main();lab.verify_secondary('refusal')
+                disk_marker='NATIVE_BIOS_MAIN_SECONDARY_UNCHANGED_PASS'
+                path=out/'bios-refusal.txt';path.write_text(text+'\n'+disk_marker+'\n')
+                report['observations']['bios-refusal']=dict(sha256=sha(path),markers=[marker,disk_marker]);save()
+                for disk in (lab.main,lab.backup,ref):
+                    assert disk.parent==lab.work and disk.is_file() and not disk.is_symlink();disk.unlink()
+                continue
             lab.gui();ui.install();ui.wait_finished(timeout=4200);lab.shutdown_guest(timeout=150)
             lab.verify_secondary()
             lab.start('installed',online=False);ui.unlock_and_login();lab.enter_root_tty(installed=True)
-            phase(lab,fw,'installed',[
-                'NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS' if fw=='uefi' else 'NATIVE_BIOS_PLAIN_BTRFS_GRUB_PASS',
+            phase(lab,label,fw,variant,'installed',[
+                'NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS' if variant=='encrypted' else 'NATIVE_UEFI_PLAIN_BTRFS_GRUB_PASS',
                 'NATIVE_READONLY_STORE_INSTALL_WRITABLE_SECURE_CONFIG_PASS',
                 'NATIVE_ACTUAL_MANAGED_CATALOGUE_AND_STABLE_TRUST_PASS',
                 'NATIVE_OFFLINE_REAL_DESKTOP_AND_ORIGINAL_CHANNEL_TIMER_PASS'])
-            lab.gui();lab.screen(f'{fw}-first-offline-desktop')
+            lab.gui();lab.screen(f'{label}-first-offline-desktop')
             qa=None
-            if fw=='uefi' and a.signed_sublab:
+            if variant=='encrypted' and a.signed_sublab:
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('prior_qa',gen/'run-rc4-qa.py')
                 prior=importlib.util.module_from_spec(spec);spec.loader.exec_module(prior)
@@ -117,13 +141,13 @@ def main():
                 observe('custom_wallpaper',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} customize',marker='NATIVE_CUSTOM_WALLPAPER_SET'))
                 observe('custom_desktop_preferences',lambda:qa.app('desktop-customize','RC3_SYNTHETIC_USER_DESKTOP_PREFERENCES_SET'))
                 report['observations']['actual-brand-apps-and-customization']={'status':'NATIVE_OBSERVED_SUBDIAGNOSTIC','sha256':sha(out/'native-app-checks.json')};save()
-            lab.shutdown_guest(timeout=150);report['observations'][fw+'-secondary-final']=dict(sha256=lab.verify_secondary('final'));save()
-            if fw=='bios':
+            lab.shutdown_guest(timeout=150);report['observations'][label+'-secondary-final']=dict(sha256=lab.verify_secondary('final'));save()
+            if variant=='plain':
                 assert lab.proc is None
                 for disk in (lab.main,lab.backup):
                     assert disk.parent==lab.work and disk.is_file() and not disk.is_symlink()
                     disk.unlink()
-            if fw=='uefi' and a.signed_sublab:
+            if variant=='encrypted' and a.signed_sublab:
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)

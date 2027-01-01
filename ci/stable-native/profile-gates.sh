@@ -4,7 +4,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ "${1:-}" = --preflight ]; then
- for name in run-first-install.py run-signed-native.py adapt_rc4.py native-report.py signed-lab.py validate-installed.sh brand-runtime.sh network-guest.sh network-lab.sh network-server.sh power-test.sh native-battery.asl; do test -s "$here/$name"; done
+ for name in run-first-install.py run-signed-native.py adapt_rc4.py native-report.py signed-lab.py validate-installed.sh bios-preflight.py brand-runtime.sh network-guest.sh network-lab.sh network-server.sh power-test.sh native-battery.asl; do test -s "$here/$name"; done
  echo FIRST_STABLE_NATIVE_HARNESS_PRESENT_NOT_APPROVAL
  exit 0
 fi

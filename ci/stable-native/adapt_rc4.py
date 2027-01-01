@@ -16,20 +16,21 @@ def indent(text,start,end,condition):
     a=text.index(start);b=text.index(end,a)
     return text[:a]+condition+''.join('    '+line if line.strip() else line for line in text[a:b].splitlines(keepends=True))+text[b:]
 def transform(text):
-    text=one(text,"existing=False, allow_local_lab=False, layout='es'):", "existing=False, allow_local_lab=False, layout='es', firmware='uefi'):")
-    text=one(text,"        self.desktop = desktop\n","        if firmware not in ('bios','uefi'): raise ValueError('firmware')\n        self.firmware=firmware\n        self.desktop = desktop\n")
+    text=one(text,"existing=False, allow_local_lab=False, layout='es'):", "existing=False, allow_local_lab=False, layout='es', firmware='uefi', encrypted=True):")
+    text=one(text,"        self.desktop = desktop\n","        if firmware not in ('bios','uefi'): raise ValueError('firmware')\n        self.firmware=firmware\n        self.encrypted=bool(encrypted)\n        if firmware=='bios' and self.encrypted:raise ValueError('BIOS installation unsupported')\n        self.desktop = desktop\n")
     text=one(text,'AyusOS-NixOS-RC4-DEVELOPMENT-{desktop}.iso','AyusOS-NixOS-1.0-STABLE-{desktop}.iso')
-    text=one(text,"identity = dict(desktop=desktop, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,","identity = dict(desktop=desktop, firmware=firmware, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,")
+    text=one(text,"identity = dict(desktop=desktop, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,","identity = dict(desktop=desktop, firmware=firmware, encrypted=self.encrypted, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,")
     code="             '-drive',f'if=pflash,format=raw,unit=0,readonly=on,file={self.code}',\n             '-drive',f'if=pflash,format=raw,unit=1,file={self.vars}',\n"
     text=one(text,code,"             *(['-drive',f'if=pflash,format=raw,unit=0,readonly=on,file={self.code}',\n                '-drive',f'if=pflash,format=raw,unit=1,file={self.vars}'] if self.firmware=='uefi' else []),\n")
     marker="        cmd += ['-drive',f'file={self.tools_iso},media=cdrom,format=raw,readonly=on,if=ide,index=3']"
     text=one(text,marker,marker+"\n        if getattr(self,'native_network_tap',False):\n            if mode!='installed' or not online: raise ValueError('isolated TAP only during installed online test')\n            cmd += ['-netdev','tap,id=aynet,ifname=aynat-tap,script=no,downscript=no','-device','virtio-net-pci,id=aynic,netdev=aynet,mac=52:54:00:ab:cd:02']")
     text=one(text,"        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)",
         "        if getattr(self,'native_battery_table',None):\n            table=Path(self.native_battery_table).resolve(strict=True)\n            if mode!='installed' or self.firmware!='uefi' or not table.is_file() or self.work.parent not in table.parents or table.name!='native-battery.aml': raise ValueError('invalid synthetic ACPI battery')\n            cmd += ['-acpitable',f'file={table}']\n        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)")
-    # Plain Btrfs on BIOS; no guessed encryption click, still validates actual
-    # installation on disposable vda. Leave UEFI encryption flow intact.
-    text=indent(text,"        cipher=lab.wait_text(", "        self.next('partition-to-summary')","        if lab.firmware=='uefi':\n")
-    text=indent(text,"        lab.wait_text(r'please enter passphrase", "        lab.wait_text(r'rc3test|rc3 test", "        if lab.firmware=='uefi':\n")
+    # Actual product installs UEFI only. Encryption optional on UEFI.
+    text=indent(text,"        cipher=lab.wait_text(", "        self.next('partition-to-summary')","        if lab.encrypted:\n")
+    text=indent(text,"        lab.wait_text(r'please enter passphrase", "        lab.wait_text(r'rc3test|rc3 test", "        if lab.encrypted:\n")
+    text=one(text,"    def install(self):\n        lab=self.lab","    def install(self):\n        lab=self.lab\n        if lab.firmware!='uefi':raise ValueError('BIOS installer UI deliberately not invoked')")
+    text=one(text,"        print('CALAMARES_CONFIRMED_VDA_LUKS_BTRFS',flush=True)","        print('CALAMARES_CONFIRMED_VDA_UEFI_LUKS2_BTRFS' if lab.encrypted else 'CALAMARES_CONFIRMED_VDA_UEFI_PLAIN_BTRFS',flush=True)")
     return text
 
 def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
