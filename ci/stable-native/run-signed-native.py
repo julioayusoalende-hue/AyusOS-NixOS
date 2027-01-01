@@ -167,6 +167,9 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
         for key in ('actual_installed_network_print','actual_installed_inbound_closed_link_scoped_firewall','native_existing_printer_queue_preserved_after_boot'):
             stage[key]='pending-separate-lan-proof'
         save()
+    elif scope=='gui':
+        if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('GUI scope must remain no-TAP')
+        stage['actual_installed_authenticated_smb']='pending-separate-lan-proof';save()
     else:
         network_observe()
     if qa is not None and scope in ('full','gui'):

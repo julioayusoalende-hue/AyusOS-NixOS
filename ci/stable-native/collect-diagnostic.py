@@ -40,7 +40,7 @@ if src.is_dir():
         evid=src/fw/'evidence'
         if not evid.is_dir():continue
         for p in evid.glob('*.png'):
-            if p.is_file() and not p.is_symlink() and p.stat().st_size<=6*1024*1024 and re.search(r'(bios-live-no-installer-partition|first-offline-desktop|native-update-availability-notification|native-magic|native-current-avatar|native-hacker|native-thunderbird|native-panel-default|native-synthetic|native-smb-share|native-smb-copy|actual-notification-opens-consent|actual-default-cancel-consent|actual-result-info|actual-manual-check-menu|offline-(?:qbit|writer)-(?:characteristic-ui|ui-unrecognized)|brand)',p.name):
+            if p.is_file() and not p.is_symlink() and p.stat().st_size<=6*1024*1024 and re.search(r'(bios-live-no-installer-partition|first-offline-desktop|native-update-availability-notification|native-magic|native-current-avatar|native-hacker|native-thunderbird|native-panel-default|native-synthetic|native-smb-share|native-smb-copy|actual-notification-opens-consent|actual-default-cancel-consent|actual-result-info|actual-manual-check-menu|hp-native-window|offline-(?:qbit|writer)-(?:characteristic-ui|ui-unrecognized)|brand)',p.name):
                 target=dest/fw/p.name;target.parent.mkdir(mode=0o700,exist_ok=True);shutil.copyfile(p,target)
 files={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()}
 (dest/'EVIDENCE.json').write_text(json.dumps({'status':'DIAGNOSTIC_ONLY_NOT_RELEASE','files':files},sort_keys=True,indent=2)+'\n')

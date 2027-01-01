@@ -36,6 +36,45 @@ def transform(text):
     text=one(text,"        print('CALAMARES_CONFIRMED_VDA_LUKS_BTRFS',flush=True)","        print('CALAMARES_CONFIRMED_VDA_UEFI_LUKS2_BTRFS' if lab.encrypted else 'CALAMARES_CONFIRMED_VDA_UEFI_PLAIN_BTRFS',flush=True)")
     return text
 
+def hp_target(text):
+    # Nixpkgs wraps original Python script (hp-toolbox symlink resolves
+    # to share/hplip/toolbox.py). Match exact argv and UID, never hp-upgrade
+    # or hp-systray and never launch a different entry point.
+    helper=r"""hp_owned_toolbox() {
+  local hp_entry hp_home
+  hp_entry=$(readlink -f "$(command -v hp-toolbox)")
+  case "$hp_entry" in /nix/store/*-hplip-3.26.6/bin/hp-toolbox) ;; *) return 1;; esac
+  hp_home="$(dirname "$(dirname "$hp_entry")")"
+  test -f "$hp_home/share/hplip/toolbox.py" || return 1
+  "$python" - "$uid" "$hp_entry" "$hp_home/share/hplip/toolbox.py" <<'PYHP'
+import pathlib,sys
+uid=int(sys.argv[1]); allowed={x.encode() for x in sys.argv[2:]}
+for p in pathlib.Path('/proc').iterdir():
+    if not p.name.isdigit():continue
+    try:
+        # Exact effective UID and exact NUL-delimited argv, no broad pgrep.
+        status=(p/'status').read_text()
+        line=next(x for x in status.splitlines() if x.startswith('Uid:'))
+        if int(line.split()[2])!=uid:continue
+        args=(p/'cmdline').read_bytes().split(b'\0')
+        if any(a in allowed for a in args):
+            print('NATIVE_HP_ACTUAL_TOOLBOX_PROCESS',p.name)
+            raise SystemExit(0)
+    except (OSError,ValueError,StopIteration):continue
+raise SystemExit(1)
+PYHP
+}
+"""
+    text=one(text,'case "$phase" in\n',helper+'case "$phase" in\n')
+    text=one(text,'for _ in {1..30}; do pgrep -u "$user" -f hp-toolbox >/dev/null && break; sleep 1; done','for _ in {1..30}; do hp_owned_toolbox && break; sleep 1; done')
+    text=one(text,'  pgrep -u "$user" -f hp-toolbox >/dev/null\n  echo RC4_HP_NATIVE_ENTRY_OPEN_PASS','  hp_owned_toolbox\n  echo RC4_HP_NATIVE_ENTRY_OPEN_PASS')
+    text=one(text,'hplip-running)\n  pgrep -u "$user" -f hp-toolbox >/dev/null','hplip-running)\n  hp_owned_toolbox')
+    return text
+
+def hp_ui(text):
+    return one(text,"self.lab.wait_text(r'hp device manager|hp device|no installed|no hp devices|setup device|gestor de dispositivos|dispositivos hp',tag='hp-native-window',timeout=100)",
+      "self.lab.wait_text(r'no installed hp devices|no hp devices (found|installed)|no se (han )?encontrado dispositivos hp|no hay dispositivos hp|(?s:hp device manager.*setup device|setup device.*hp device manager|gestor de dispositivos hp.*configurar dispositivo|configurar dispositivo.*gestor de dispositivos hp)',tag='hp-native-window',timeout=100)")
+
 def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
     if not re.fullmatch(r'[a-f0-9]{40}',source_commit):raise ValueError('actual source commit')
     src,dest=Path(src),Path(dest)
@@ -47,9 +86,11 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
         if name=='rc3_vm.py':raw=transform(raw.decode()).encode()
         elif name=='run-rc4-qa.py':
             raw=raw.replace(b'53ce7e0708052729b4689f26026750c5a652d9e9',source_commit.encode()).replace(b'4d89607e50c7f4b23a685efd40ad3bdf6ce8e420',b'ec861e110633bdf9319ceb9c25671a51bd6a061e')
+            raw=hp_ui(raw.decode()).encode()
         elif name in ('guest-tools/apps/rc3_apps.sh','guest-tools/rc4-targeted.sh'):
             raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')
             if name.endswith('rc3_apps.sh'):raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
+            else:raw=hp_target(raw.decode()).encode()
         # Don't run old guest-validate.sh (RC4's absent channel requirement).
         out.write_bytes(raw)
 if __name__=='__main__':main(*sys.argv[1:])

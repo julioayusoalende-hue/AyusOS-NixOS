@@ -185,11 +185,11 @@ def main():
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-                if a.diagnostic_scope=='signed-core':
+                if a.diagnostic_scope in ('signed-core','gui'):
                     # V9 both hosted runners were terminated ~90s following
                     # the TAP/namespace boot. Signed localhost uses ordinary
                     # QEMU NAT only, no host network mutation or simulator.
-                    if getattr(lab,'native_network_tap',False):raise ValueError('signed core must not attach TAP')
+                    if getattr(lab,'native_network_tap',False):raise ValueError('scoped diagnostic must not attach TAP')
                     report['observations']['separate-lan-proof']={'status':'pending-not-run-in-localhost-core'};save()
                     module.native(lab,ui,out/'synthetic-signed',qa=qa,network=None,scope=a.diagnostic_scope)
                 else:
