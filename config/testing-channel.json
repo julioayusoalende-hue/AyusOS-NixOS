@@ -1,7 +1,0 @@
-{
-  "url": "https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-NixOS/rc-channel",
-  "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA401Zar1BdHRu8kJMNzs1\ni/of914o9IdCODks/u5TMfSFjHwBr72+DMW17iDhDUmCQ5ZmlgbgAeCMx39UlAn4\nTfjCEBJJl2XdhO/z1Japr5ucdkU359RQtEKaH4fu9cIZ8U/7LKMRgfTFyFLKOg7F\nIY8Bscic4Tft/cjkJ2XIljz2pVPqR0TK2IhPe4oHbOeE+BFQNSewWoIhGdOWzaai\nRl9eMIvutHtCUgPt8yZSACiviS1gAgyW332+rByM1Ng5cluW+5Pzj2aGomPrPjve\nU6C2jBXlgEiZX1Qvj5IM2RkYUsD1oiijCIlHeLM5OEtLUWZErZG8U9nHpPbROGf6\nY3Z9RtmvWace+z2bH+h+QzRIfINrBYyvYx6dj/vwe2oUocQt+iviJ/h8jSFwZvpA\nndlP+h1aTzcnsFsfsd0ABko9URMT0oRmi/8fVwt2nkZfYHPb2aE3DEUtw3B7L8i0\nXgqCahqz21jY3LnLs5NW/je5fEhVCnDspYMXVmIsZztdAgMBAAE=\n-----END PUBLIC KEY-----\n",
-  "keySha256": "f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c",
-  "minSequence": 1,
-  "autoApply": false
-}
