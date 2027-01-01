@@ -43,11 +43,48 @@ pkgs.testers.runNixOSTest {
     ip6 = printer.succeed("ip -6 -o addr show dev eth1 scope global | awk '{print $4}' | cut -d/ -f1").strip()
     assert re.fullmatch(r"2001:db8:1::[0-9a-f]+",ip6),ip6
     # Simulator ports only; advertised vs explicit IP-only, no HP dependency.
+    # CUPS 2.4.20 attempts unchecked avahi_entry_group_new while the
+    # daemon is still REGISTERING. Only the simulator changes: both IPP
+    # responders suppress built-in DNS-SD, then a state-aware Avahi client
+    # publishes the advertised endpoint after real health checks.
+    printer.wait_until_succeeds("busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState | grep -x 'i 2'")
+    printer.succeed("busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostNameFqdn | grep -F printer.local")
     printer.succeed("mkdir -p /tmp/advertised /tmp/manual")
-    printer.succeed("systemd-run --unit advertised-printer --property=Type=simple ${pkgs.cups}/bin/ippeveprinter -d /tmp/advertised -p 8631 -k -v AyusOSGenericIPP")
+    printer.succeed("systemd-run --unit advertised-printer --property=Type=simple ${pkgs.cups}/bin/ippeveprinter -d /tmp/advertised -p 8631 -r off -k -v AyusOSGenericIPP")
     printer.succeed("systemd-run --unit manual-printer --property=Type=simple ${pkgs.cups}/bin/ippeveprinter -d /tmp/manual -p 8632 -r off -k -v AyusOSGenericManual")
     printer.wait_until_succeeds("ss -H -ltn 'sport = :8631' | grep -q :8631")
     printer.wait_until_succeeds("ss -H -ltn 'sport = :8632' | grep -q :8632")
+    health = """{
+      NAME "Simulator IPP health and DNS-SD attributes"
+      OPERATION Get-Printer-Attributes
+      GROUP operation-attributes-tag
+      ATTR charset attributes-charset utf-8
+      ATTR language attributes-natural-language en
+      ATTR uri printer-uri $uri
+      ATTR keyword requested-attributes printer-uuid,printer-make-and-model,document-format-supported
+      STATUS successful-ok
+      EXPECT printer-uuid
+      EXPECT document-format-supported
+      EXPECT printer-make-and-model
+    }"""
+    printer.succeed("printf %s " + shlex.quote(health) + " > /tmp/health.test")
+    for addr in [address, f"[{ip6}]"]:
+        for port in [8631, 8632]:
+            printer.wait_until_succeeds(f"ipptool -tv ipp://{addr}:{port}/ipp/print /tmp/health.test", timeout=45)
+    attrs = printer.succeed(f"ipptool -tv ipp://{address}:8631/ipp/print /tmp/health.test")
+    uuid_match = re.search(r"printer-uuid +[(][^)]*[)] += urn:uuid:([0-9a-fA-F-]{36})", attrs)
+    formats_match = re.search(r"document-format-supported +[(][^)]*[)] += (.+)", attrs)
+    model_match = re.search(r"printer-make-and-model +[(][^)]*[)] += (.+)", attrs)
+    assert uuid_match is not None and formats_match is not None and model_match is not None, attrs
+    formats = [v.strip() for v in formats_match.group(1).split(",") if v.strip() != "application/octet-stream"]
+    assert formats and all(re.fullmatch(r"[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+", v) for v in formats), attrs
+    txt = ["rp=ipp/print", "pdl=" + ",".join(formats), "UUID=" + uuid_match.group(1), "ty=" + model_match.group(1).strip(), "txtvers=1", "qtotal=1"]
+    # No _ipps/TLS claim: simulator lacks trusted TLS server credentials.
+    printer.succeed("systemd-run --unit ipp-advertiser --property=Type=simple avahi-publish-service --subtype=_print._sub._ipp._tcp AyusOSGenericIPP _ipp._tcp 8631 " + shlex.join(txt))
+    printer.wait_until_succeeds("timeout 20 avahi-browse -rtp _ipp._tcp >/tmp/server-discovery; grep -E '^=.*;IPv4;AyusOSGenericIPP;_ipp._tcp;local;printer.local;[^;]+;8631;.*rp=ipp/print' /tmp/server-discovery; grep -E '^=.*;IPv6;AyusOSGenericIPP;_ipp._tcp;local;printer.local;[^;]+;8631;.*rp=ipp/print' /tmp/server-discovery", timeout=60)
+    printer.fail("grep -F AyusOSGenericManual /tmp/server-discovery")
+    printer.succeed("systemctl is-active --quiet advertised-printer && systemctl is-active --quiet manual-printer && systemctl is-active --quiet ipp-advertiser")
+    print("SIMULATOR_IPP_DUALSTACK_AND_EXPLICIT_AVAHI_ADVERTISEMENT_HEALTHY")
     client.succeed("lpstat -r")
     client.succeed("ss -H -ltn | awk '$4 ~ /:631$/ {seen++; if($4!=\"127.0.0.1:631\" && $4!=\"[::1]:631\") bad=1} END{exit !(seen>0 && !bad)}'")
     printer.fail("curl --fail --connect-timeout 2 http://" + client.name + ":631/")
@@ -96,7 +133,7 @@ pkgs.testers.runNixOSTest {
         client.succeed("lpstat -d | grep -F lab-existing; lpstat -v lab-existing | grep -F " + manual)
     with subtest("Actual packet filtering by link-scoped TTL, iptables"):
         if ${if backend == "iptables" then "True" else "False"}:
-            printer.succeed("systemctl stop advertised-printer manual-printer avahi-daemon.socket avahi-daemon.service")
+            printer.succeed("systemctl stop ipp-advertiser advertised-printer manual-printer avahi-daemon.socket avahi-daemon.service")
             # Fresh source addresses avoid matching pre-existing mDNS conntrack state.
             printer.succeed("ip addr add 192.168.1.250/24 dev eth1; ip -6 addr add 2001:db8:1::250/64 dev eth1 nodad")
             ca4 = client.succeed("ip -4 -o addr show dev eth1 scope global | awk '{print $4}' | cut -d/ -f1").strip()
