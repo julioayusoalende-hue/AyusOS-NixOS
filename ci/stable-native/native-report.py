@@ -58,7 +58,7 @@ def finish(out,profile,identity,source,artifact,lock):
       'maintenance_lock':actual('actual_maintenance_lock_refuses_check'),
       'power_network_guards':actual('actual_unavailable_power_detector_no_mutation','actual_virtual_battery_discharging','actual_transport_refused_untrusted_tls_truncated_no_mutation'),
       'notification_availability_dedup':actual('actual_notification_action_consent','signature_expiry_tamper_notification_dedup','actual_manual_check_menu'),
-      'no_partial_update':actual('actual_interrupted_commit_native_recovery','real_old_boot_mixed_source_and_packages_restored_anti_replay','actual_transport_refused_untrusted_tls_truncated_no_mutation'),
+      'no_partial_update':actual('actual_exact_managed_source_state_transitions','actual_interrupted_commit_native_recovery','real_old_boot_mixed_source_and_packages_restored_anti_replay','actual_transport_refused_untrusted_tls_truncated_no_mutation'),
       'state_version_preserved':actual('actual_stateVersion_preserved'),
       'closure_old_new_package_identity':actual('actual_pin_only_official_next_generation','missed_expired_edges_forward_voluntary_boot','real_old_boot_mixed_source_and_packages_restored_anti_replay'),
       'rc4_migration_or_explicit_no_supported_migration':actual('explicit_no_rc4_automatic_migration')

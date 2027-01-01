@@ -9,6 +9,15 @@ R='/var/lib/ayusos/stable-native-lab'
 N='/var/lib/ayusos/update-notice-stable-987.0-STABLE.json'
 # Same installed native Python/OpenSSL closure as prior reviewed VM driver.
 RUNNER=r"""paths=$(nix-store -qR /run/current-system); p=$(printf '%s\n' "$paths" | grep -E '/[^/]+-python3-[0-9]+\.[0-9]+\.[0-9]+$' | while read -r p; do if test -x "$p/bin/python3"; then echo "$p/bin/python3"; break; fi; done); o=$(printf '%s\n' "$paths" | grep -E '/[^/]+-openssl-[0-9].*-bin$|/[^/]+-openssl-[0-9]+\.[0-9]+\.[0-9]+[a-z]?$' | while read -r p; do if test -x "$p/bin/openssl"; then echo "$p/bin"; break; fi; done); test -x "$p"; test -x "$o/openssl"; export PATH="$o:/run/current-system/sw/bin:/run/wrappers/bin:/run/current-system/sw/sbin"; """
+def exact_managed_state(observed,states,source_seq,boot_seq,selected_seq,paths_sha):
+    # Compare independently observed source/package/pin bytes against signed
+    # synthetic feed state and separately validate both closure catalogues.
+    assert observed['sourcePathsSha256']==paths_sha
+    for name in ('nixpkgsSha256','managedSha256','sourceSha256'):
+        assert observed[name]==states[source_seq][name],('working state mismatch',name,source_seq)
+    assert observed['bootedCatalogueSha256']==states[boot_seq]['sourceSha256'],('booted catalogue mismatch',boot_seq)
+    assert observed['selectedCatalogueSha256']==states[selected_seq]['sourceSha256'],('selected catalogue mismatch',selected_seq)
+
 def native(lab,ui,out,qa=None,network=None):
     out=Path(out);out.mkdir(exist_ok=False);stage={};observations=[]
     def save(): (out/'signed-sublab.json').write_text(json.dumps(dict(status='SYNTHETIC_LAB_NOT_RELEASE',gates=stage,observations=observations),indent=2)+'\n')
@@ -149,7 +158,13 @@ def native(lab,ui,out,qa=None,network=None):
         assert 'NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE' in created
         stage['actual_pin_only_official_next_generation']='pending-metadata-unavailable';save()
     serve()
-    baseline=fact();check_only('current');unchanged(baseline,fact())
+    baseline=fact()
+    expected_states=read_json(f'cat {R}/expected.json')['states']
+    paths_sha=baseline['sourcePathsSha256']
+    def exact(f,source_seq,boot_seq,selected_seq):
+        exact_managed_state(f,expected_states,source_seq,boot_seq,selected_seq,paths_sha)
+    exact(baseline,0,0,0)
+    check_only('current');unchanged(baseline,fact())
     cmd('test "$(nix eval --raw --no-write-lock-file path:/etc/nixos#nixosConfigurations.ayusos.config.system.stateVersion)" = 26.11',timeout=600)
     phase('legacy-refusal','NATIVE_EXPLICIT_RC4_NOT_A_SUPPORTED_STABLE_MIGRATION')
     stage['explicit_no_rc4_automatic_migration']='actual';save()
@@ -241,11 +256,11 @@ def native(lab,ui,out,qa=None,network=None):
     gui_action(r'^preparar actualizacion$',True,auth_cancel=True);time.sleep(3);unchanged(baseline,fact())
     stage['real_polkit_cancel_no_mutation']='actual';save()
     gui_action(r'^preparar actualizacion$',True);wait_state('prepared-for-boot');close_info()
-    prepared=fact();assert prepared['bootId']==baseline['bootId'] and prepared['booted']==baseline['booted'] and prepared['profile']!=baseline['profile']
+    prepared=fact();exact(prepared,1,0,1);assert prepared['bootId']==baseline['bootId'] and prepared['booted']==baseline['booted'] and prepared['profile']!=baseline['profile']
     cmd('grep -qx AnimationDuration=120 /etc/nixos/ayusos/config/kwinrc; test ! -x /run/current-system/sw/bin/tree')
     test_cleanup();stage['real_gui_accept_no_forced_reboot_protected_gc']='actual';save()
     reboot();serve()
-    first=fact();assert first['booted']==prepared['profile']==first['profile'] and first['bootId']!=baseline['bootId']
+    first=fact();exact(first,1,1,1);assert first['booted']==prepared['profile']==first['profile'] and first['bootId']!=baseline['bootId']
     check_only('confirm-needed')
     gui_action(r'^confirmar arranque$',True);wait_state('applied');close_info()
     cmd('test ! -e /var/lib/ayusos/stable-protected.json; test ! -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test ! -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate')
@@ -255,14 +270,14 @@ def native(lab,ui,out,qa=None,network=None):
     # GUI consent was independently performed on the first edge.
     text=cmd(RUNNER+f'"$p" {TOOLS_MOUNT}/signed-lab.py interrupt',timeout=4000,check=False)
     assert lab.last_guest_rc==73 and 'SYNTHETIC_ACTUAL_PROCESS_CUT_AFTER_DURABLE_COMMIT' in text
-    second_before=fact();assert second_before['bootId']==first['bootId'] and second_before['booted']==first['booted'] and second_before['profile']!=first['profile']
+    second_before=fact();exact(second_before,2,1,2);assert second_before['bootId']==first['bootId'] and second_before['booted']==first['booted'] and second_before['profile']!=first['profile']
     cmd('systemctl start ayusos-stable-update-recover.service',timeout=400)
     wait_state('prepared-for-boot')
     second=fact();assert second==second_before
     stage['actual_interrupted_commit_native_recovery']='actual';save()
     test_cleanup()
     reboot();serve()
-    target=fact();assert target['booted']==second['profile']==target['profile']
+    target=fact();exact(target,2,2,2);assert target['booted']==second['profile']==target['profile']
     rollback_base=first; seq=2
     if pin_available:
         # Second edge is actual official 26.11 pin-only native update.
@@ -287,20 +302,22 @@ def native(lab,ui,out,qa=None,network=None):
         n=check_only('available');assert n['sequence']==3 and n['manualAllowed'] is True
         digest=n['manifestSha256'];assert re.fullmatch(r'[0-9a-f]{64}',digest)
         cmd(f'test "$(ayusos-stable-update --apply {digest})" = prepared-for-boot',timeout=4000)
-        third=fact();assert third['bootId']==rollback_base['bootId'] and third['booted']==rollback_base['booted'] and third['profile']!=rollback_base['profile'] and third['lock']==rollback_base['lock']
-        test_cleanup();reboot();serve();target=fact();assert target['booted']==third['profile']==target['profile']
+        third=fact();exact(third,3,2,3);assert third['bootId']==rollback_base['bootId'] and third['booted']==rollback_base['booted'] and third['profile']!=rollback_base['profile'] and third['lock']==rollback_base['lock']
+        test_cleanup();reboot();serve();target=fact();exact(target,3,3,3);assert target['booted']==third['profile']==target['profile']
         seq=3
     stage['missed_expired_edges_forward_voluntary_boot']='actual';save()
     cmd('test -x /run/current-system/sw/bin/tree; grep -qx FilterBar=true /etc/nixos/ayusos/config/dolphinrc')
     # Deliberately boot old before confirming mixed edge, retain both roots.
     select_prior(rollback_base['generation']);reboot();serve()
-    rollback=fact();assert rollback['booted']==rollback_base['booted']==rollback['profile']
+    rollback=fact();exact(rollback,seq,seq-1,seq-1);assert rollback['booted']==rollback_base['booted']==rollback['profile']
     check_only('rollback-held')
     # Deliberate explicit source restoration, not check-only nor automatic
     # recovery. Require actual prior boot, exact CLI token and retained roots.
     cmd('test "$(ayusos-stable-update --restore-rollback)" = rollback-held',timeout=300)
     cmd(f'grep -qx FilterBar=false /etc/nixos/ayusos/config/dolphinrc; grep -qx AnimationDuration=120 /etc/nixos/ayusos/config/kwinrc; grep -Fqx "[]" /etc/nixos/ayusos/config/managed-packages.json; test ! -e /run/current-system/sw/bin/tree; grep -qx {seq} /var/lib/ayusos/update-sequence-stable-987.0-STABLE')
-    check_only('rollback-held');test_cleanup()
+    restored=fact();exact(restored,seq-1,seq-1,seq-1)
+    check_only('rollback-held');unchanged(restored,fact());test_cleanup()
+    stage['actual_exact_managed_source_state_transitions']='actual';save()
     stage['real_old_boot_mixed_source_and_packages_restored_anti_replay']='actual';save()
     phase('facts')
     cmd('test "$(nix eval --raw --no-write-lock-file path:/etc/nixos#nixosConfigurations.ayusos.config.system.stateVersion)" = 26.11',timeout=600)

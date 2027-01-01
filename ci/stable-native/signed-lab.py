@@ -27,7 +27,49 @@ def run(*a,**kw):return subprocess.run(list(map(str,a)),check=True,**kw)
 def sign(raw):return run('openssl','dgst','-sha256','-sign',R/'sign.pem',input=raw,capture_output=True).stdout
 def installed_id():return read('/etc/ayusos/release-identity.json')['id']
 def bootid():return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-def facts():return dict(booted=str(BOOT.resolve(strict=True)),profile=str(PROFILE.resolve(strict=True)),generation=Path(os.readlink(PROFILE)).name,bootId=bootid(),pinRev=read(ROOT/'flake.lock')['nodes']['nixpkgs']['locked']['rev'],lock=sha((ROOT/'flake.lock').read_bytes()),hardware=sha((ROOT/'hardware-configuration.nix').read_bytes()),config=sha((ROOT/'configuration.nix').read_bytes()),profileConfig=sha((ROOT/'ayusos-profile.nix').read_bytes()))
+def unique_pairs(items):
+    result={}
+    for k,v in items:
+        if k in result:raise ValueError('duplicate evidence key')
+        result[k]=v
+    return result
+def managed_facts(source,booted,selected):
+    # Independent byte observations, including mismatches during preparation
+    # (working source is new while the actual boot remains old).
+    source=Path(source).resolve(strict=True)
+    namesfile=source/'config/stable-source-paths.json'
+    def read_regular(p):
+        if p.resolve(strict=True)!=p or not p.is_file():raise ValueError('unsafe managed evidence path')
+        return p.read_bytes()
+    namesraw=read_regular(namesfile)
+    names=json.loads(namesraw)
+    if type(names) is not list or not 1<=len(names)<=512 or any(type(n) is not str for n in names) or names!=sorted(set(names)):
+        raise ValueError('invalid managed evidence names')
+    cat={}
+    for n in names:
+        if not re.fullmatch(r'(?:assets|config|modules|packages|scripts)/[A-Za-z0-9_./+ -]+',n) or any(t in ('','.','..') for t in n.split('/')):
+            raise ValueError('invalid managed evidence path')
+        cat[n]=sha(read_regular(source/n))
+    def closure_hash(path):
+        c=Path(path)/'etc/ayusos/stable-managed-source.json'
+        raw=c.read_bytes()
+        obj=json.loads(raw,object_pairs_hook=unique_pairs)
+        if type(obj) is not dict or set(obj)!=set(names) or any(type(h) is not str or not re.fullmatch(r'[0-9a-f]{64}',h) for h in obj.values()):
+            raise ValueError('invalid closure catalogue evidence')
+        return sha(canon(obj)),sha(raw)
+    bootcat,bootraw=closure_hash(booted)
+    selectedcat,selectedraw=closure_hash(selected)
+    return dict(managedSha256=sha(read_regular(source/'config/managed-packages.json')),
+        sourceSha256=sha(canon(cat)),sourcePathsSha256=sha(namesraw),
+        bootedCatalogueSha256=bootcat,bootedCatalogueBytesSha256=bootraw,
+        selectedCatalogueSha256=selectedcat,selectedCatalogueBytesSha256=selectedraw)
+def facts():
+    booted=BOOT.resolve(strict=True);selected=PROFILE.resolve(strict=True)
+    lock=(ROOT/'flake.lock').read_bytes();pin=json.loads(lock)['nodes']['nixpkgs']['locked']
+    return dict(booted=str(booted),profile=str(selected),generation=Path(os.readlink(PROFILE)).name,bootId=bootid(),
+        pinRev=pin['rev'],nixpkgsSha256=sha(canon(pin)),lock=sha(lock),
+        hardware=sha((ROOT/'hardware-configuration.nix').read_bytes()),config=sha((ROOT/'configuration.nix').read_bytes()),
+        profileConfig=sha((ROOT/'ayusos-profile.nix').read_bytes()),**managed_facts(S,booted,selected))
 def guard():
     def serial(d):
         for p in (Path('/sys/class/block')/d/'serial',Path('/sys/class/block')/d/'device/serial'):
