@@ -3,7 +3,7 @@ import re,time,unicodedata,json
 from pathlib import Path
 from rc3_vm import TOOLS_MOUNT,norm
 GROUPS={
- 'qbit':(r'filtrar\s+torrents|filter\s+torrents',r'tama[ñn]o\s+progreso|size\s+progress',r'semillas|seeds',r'trackers|rastreadores'),
+ 'qbit':(r'filtrar\s+torrents|filter\s+torrents|crear\s+torrent|create\s+torrent',r'tama[ñn]o\s+progreso|size\s+progress',r'semillas|seeds',r'trackers|rastreadores'),
  'writer':(r'imagen\s+iso|iso\s+image',r'memoria\s+usb|unidad\s+usb|usb\s+drive',r'\bcrear\b|\bcreate\b')
 }
 def matches(app,text):

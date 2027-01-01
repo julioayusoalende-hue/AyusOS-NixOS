@@ -185,20 +185,22 @@ def main():
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-                network=h/'network-lab.sh'
-                try:
+                if a.diagnostic_scope=='signed-core':
+                    # V9 both hosted runners were terminated ~90s following
+                    # the TAP/namespace boot. Signed localhost uses ordinary
+                    # QEMU NAT only, no host network mutation or simulator.
+                    if getattr(lab,'native_network_tap',False):raise ValueError('signed core must not attach TAP')
+                    report['observations']['separate-lan-proof']={'status':'pending-not-run-in-localhost-core'};save()
+                    module.native(lab,ui,out/'synthetic-signed',qa=qa,network=None,scope=a.diagnostic_scope)
+                else:
+                    network=h/'network-lab.sh'
                     try:
                         startup=subprocess.run(['bash',str(network),'start'],check=True,capture_output=True,text=True,timeout=430)
                         (out/'network-server-ready.txt').write_text(startup.stdout)
                         lab.native_network_tap=True
-                    except Exception as e:
-                        if a.diagnostic_scope!='signed-core':raise
-                        report['observations']['network-startup-failed']={'status':'failed','detail':str(e)[:500]};save()
-                        lab.native_network_tap=False
-                        network=None
-                    module.native(lab,ui,out/'synthetic-signed',qa=qa,network=network,scope=a.diagnostic_scope)
-                finally:
-                    subprocess.run(['bash',str(h/'network-lab.sh'),'cleanup'],check=True,timeout=90)
+                        module.native(lab,ui,out/'synthetic-signed',qa=qa,network=network,scope=a.diagnostic_scope)
+                    finally:
+                        subprocess.run(['bash',str(network),'cleanup'],check=True,timeout=90)
                 report['observations']['signed-sublab']=dict(sha256=sha(out/'synthetic-signed/signed-sublab.json'));save()
         except BaseException as e:report['failure']=str(e)[:800];save();raise
         finally:

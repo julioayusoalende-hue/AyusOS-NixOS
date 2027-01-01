@@ -31,7 +31,14 @@ def scoped(root):
     for k in sorted(wanted):g['app:'+k]=a.get(k,{}).get('status','pending')
     for k in sorted(SUB[scope]):g['sublab:'+k]=s.get('gates',{}).get(k,'pending')
     pending=[k for k,v in g.items() if v!='actual']
+    separate_lan=['sublab:actual_installed_network_print','sublab:actual_installed_inbound_closed_link_scoped_firewall','sublab:native_existing_printer_queue_preserved_after_boot'] if scope=='signed-core' else []
+    if scope=='signed-core' and any(g[k]=='actual' for k in separate_lan):raise ValueError('no-TAP core cannot certify LAN')
+    # Show whether the actual signed-localhost subset completed, while the
+    # whole core remains incomplete until independently reviewed LAN proof.
+    local_complete=(scope=='signed-core' and all(g[k]=='actual' for k in g if k not in separate_lan)
+        and b.get('status')=='SCOPED_NATIVE_COMPLETED_NOT_RELEASE' and 'failure' not in b)
+
     complete=not pending and b.get('status')=='SCOPED_NATIVE_COMPLETED_NOT_RELEASE' and 'failure' not in b
     refs={p:sha(root/p) for p in ('baseline.json','native-app-checks.json','synthetic-signed/signed-sublab.json','uefi-live.txt','uefi-installed.txt') if (root/p).is_file() and not (root/p).is_symlink()}
     return dict(status='SCOPED_NATIVE_ACTUAL_COMPLETE_NOT_RELEASE' if complete else 'SCOPED_NATIVE_PARTIAL_NOT_RELEASE',
-        scope=scope,profile=b.get('profile'),source=b.get('source'),identity=b.get('identity'),artifactSha256=b.get('artifactSha256'),lockSha256=b.get('lockSha256'),initialSourceState=b.get('initialSourceState'),gates=g,pending=pending,completed=complete,evidence=refs)
+        scope=scope,profile=b.get('profile'),source=b.get('source'),identity=b.get('identity'),artifactSha256=b.get('artifactSha256'),lockSha256=b.get('lockSha256'),initialSourceState=b.get('initialSourceState'),gates=g,pending=pending,completed=complete,signedLocalhostComplete=local_complete,separateLanRequired=separate_lan,evidence=refs)

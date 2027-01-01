@@ -160,16 +160,13 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
         cmd('echo synthetic-gc-guard > /tmp/ayusos-unrooted; p=$(nix-store --add /tmp/ayusos-unrooted); test -e "$p"; systemctl start ayusos-cleanup.service; test -e "$p"; test -s /var/lib/ayusos/stable-protected.json; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate',timeout=500)
     boot();preserve_desktop()
     if scope=='signed-core':
-        # Network fixture failure does not certify printing or firewall.
-        # Record it and continue independent signed localhost QA. No TAP
-        # on next boot, no partial printing claim reused as a whole gate.
-        try:
-            network_observe()
-        except Exception as e:
-            stage['actual_installed_inbound_closed_link_scoped_firewall']='failed'
-            if stage.get('actual_installed_network_print')!='actual':stage['actual_installed_network_print']='failed'
-            observations.append(dict(kind='network-failure',detail=str(e)[:500]));save()
-            lab.native_network_tap=False
+        if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('signed core must remain localhost-only')
+        # Separate mandatory future LAN proof. No claims of printer queue
+        # persistence, discovery, authenticated SMB or link-scoped firewall
+        # counters from this no-TAP run, even if signed transaction passes.
+        for key in ('actual_installed_network_print','actual_installed_inbound_closed_link_scoped_firewall','native_existing_printer_queue_preserved_after_boot'):
+            stage[key]='pending-separate-lan-proof'
+        save()
     else:
         network_observe()
     if qa is not None and scope in ('full','gui'):
