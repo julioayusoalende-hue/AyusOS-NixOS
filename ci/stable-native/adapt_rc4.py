@@ -17,6 +17,9 @@ def indent(text,start,end,condition):
     return text[:a]+condition+''.join('    '+line if line.strip() else line for line in text[a:b].splitlines(keepends=True))+text[b:]
 def transform(text):
     text=one(text,"existing=False, allow_local_lab=False, layout='es'):", "existing=False, allow_local_lab=False, layout='es', firmware='uefi', encrypted=True):")
+    # A prior guest shutdown may reset the hosted runner's device ACL.
+    # Reuse the existing checked per-UID KVM probe before each new Lab.
+    text=one(text,"        if not os.access('/dev/kvm', os.R_OK | os.W_OK):\n            raise RuntimeError('KVM unavailable or inaccessible; no slow fallback')\n","        check_kvm_access()\n")
     text=one(text,"        self.desktop = desktop\n","        if firmware not in ('bios','uefi'): raise ValueError('firmware')\n        self.firmware=firmware\n        self.encrypted=bool(encrypted)\n        if firmware=='bios' and self.encrypted:raise ValueError('BIOS installation unsupported')\n        self.desktop = desktop\n")
     text=one(text,'AyusOS-NixOS-RC4-DEVELOPMENT-{desktop}.iso','AyusOS-NixOS-1.0-STABLE-{desktop}.iso')
     text=one(text,"identity = dict(desktop=desktop, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,","identity = dict(desktop=desktop, firmware=firmware, encrypted=self.encrypted, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,")
