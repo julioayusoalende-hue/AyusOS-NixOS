@@ -11,6 +11,11 @@ SUB={
  'gui':{'native_avatar_preserved_after_boot','native_desktop_wallpaper_preserved_after_boot','actual_installed_authenticated_smb','native_bazaar_gui_install_remove','actual_final_secondary_disk_unchanged'},
  'lan':{'actual_installed_network_print','actual_installed_authenticated_smb','actual_installed_inbound_closed_link_scoped_firewall','actual_guest_lan_fixture_cleanup','native_existing_printer_queue_preserved_after_boot','actual_existing_printer_queue_preserved_after_signed_boot','native_desktop_wallpaper_preserved_after_boot','actual_final_secondary_disk_unchanged'}
 }
+# Backend-only is a distinct typed subset; GUI and LAN remain mandatory
+# and explicitly pending. Never emit signedLocalhostComplete from it.
+APP['signed-backend']=set(APP['signed-core'])
+GUI_REQUIRED={'actual_notification_action_consent','actual_manual_check_menu','signature_expiry_tamper_notification_dedup','real_gui_cancel_no_mutation','real_polkit_cancel_no_mutation','real_gui_accept_no_forced_reboot_protected_gc'}
+SUB['signed-backend']=SUB['signed-core']|{'actual_signature_expiry_tamper_no_mutation','actual_backend_apply_no_forced_reboot_protected_gc','actual_backend_confirm_booted'}
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def load(p):
     p=Path(p)
@@ -33,7 +38,7 @@ def scoped(root):
     for k in sorted(wanted):g['app:'+k]=a.get(k,{}).get('status','pending')
     for k in sorted(SUB[scope]):g['sublab:'+k]=s.get('gates',{}).get(k,'pending')
     pending=[k for k,v in g.items() if v!='actual']
-    separate_lan=['sublab:actual_installed_network_print','sublab:actual_installed_inbound_closed_link_scoped_firewall','sublab:native_existing_printer_queue_preserved_after_boot'] if scope=='signed-core' else ['sublab:actual_installed_authenticated_smb'] if scope=='gui' else []
+    separate_lan=['sublab:actual_installed_network_print','sublab:actual_installed_inbound_closed_link_scoped_firewall','sublab:native_existing_printer_queue_preserved_after_boot'] if scope in ('signed-core','signed-backend') else ['sublab:actual_installed_authenticated_smb'] if scope=='gui' else []
     if any(g[k]=='actual' for k in separate_lan):raise ValueError('no-TAP scope cannot certify LAN')
     # Show whether the actual signed-localhost subset completed, while the
     # whole core remains incomplete until independently reviewed LAN proof.
@@ -42,7 +47,11 @@ def scoped(root):
 
     gui_complete=(scope=='gui' and all(g[k]=='actual' for k in g if k not in separate_lan)
         and b.get('status')=='SCOPED_NATIVE_COMPLETED_NOT_RELEASE' and 'failure' not in b)
+    separate_gui=['sublab:'+k for k in sorted(GUI_REQUIRED)] if scope=='signed-backend' else []
+    if any(g[k]=='actual' for k in separate_gui):raise ValueError('backend-only scope cannot certify GUI')
+    backend_complete=(scope=='signed-backend' and all(g[k]=='actual' for k in g if k not in separate_lan+separate_gui)
+        and b.get('status')=='SCOPED_NATIVE_COMPLETED_NOT_RELEASE' and 'failure' not in b)
     complete=not pending and b.get('status')=='SCOPED_NATIVE_COMPLETED_NOT_RELEASE' and 'failure' not in b
     refs={p:sha(root/p) for p in ('baseline.json','native-app-checks.json','synthetic-signed/signed-sublab.json','uefi-live.txt','uefi-installed.txt') if (root/p).is_file() and not (root/p).is_symlink()}
     return dict(status='SCOPED_NATIVE_ACTUAL_COMPLETE_NOT_RELEASE' if complete else 'SCOPED_NATIVE_PARTIAL_NOT_RELEASE',
-        scope=scope,profile=b.get('profile'),source=b.get('source'),identity=b.get('identity'),artifactSha256=b.get('artifactSha256'),lockSha256=b.get('lockSha256'),initialSourceState=b.get('initialSourceState'),gates=g,pending=pending,completed=complete,signedLocalhostComplete=local_complete,guiWithoutSmbComplete=gui_complete,separateLanRequired=separate_lan,evidence=refs)
+        scope=scope,profile=b.get('profile'),source=b.get('source'),identity=b.get('identity'),artifactSha256=b.get('artifactSha256'),lockSha256=b.get('lockSha256'),initialSourceState=b.get('initialSourceState'),gates=g,pending=pending,completed=complete,signedLocalhostComplete=local_complete,guiWithoutSmbComplete=gui_complete,backendCoreComplete=backend_complete,separateGuiRequired=separate_gui,separateLanRequired=separate_lan,evidence=refs)

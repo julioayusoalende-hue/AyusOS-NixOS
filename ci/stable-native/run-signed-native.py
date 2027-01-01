@@ -19,7 +19,7 @@ def exact_managed_state(observed,states,source_seq,boot_seq,selected_seq,paths_s
     assert observed['selectedCatalogueSha256']==states[selected_seq]['sourceSha256'],('selected catalogue mismatch',selected_seq)
 
 def native(lab,ui,out,qa=None,network=None,scope='full'):
-    if scope not in ('full','signed-core','gui','lan'):raise ValueError('invalid native scope')
+    if scope not in ('full','signed-core','signed-backend','gui','lan'):raise ValueError('invalid native scope')
     out=Path(out);out.mkdir(exist_ok=False);stage={};observations=[]
     def save(): (out/'signed-sublab.json').write_text(json.dumps(dict(status='SYNTHETIC_LAB_NOT_RELEASE',scope=scope,gates=stage,observations=observations),indent=2)+'\n')
     save()
@@ -38,7 +38,7 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
                 if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('LAN must be wholly guest-local')
                 return cmd(f'bash {TOOLS_MOUNT}/guest-lan.sh {lab.desktop} '+ ' '.join(args),timeout=timeout)
             return subprocess.check_output(['bash',str(network),*args],text=True,timeout=timeout)
-        if scope in ('full','signed-core','lan'):
+        if scope in ('full','signed-core','signed-backend','lan'):
             uuid=net('uuid').strip()
             assert re.fullmatch(r'[0-9a-fA-F-]{36}',uuid)
             text=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} discover {uuid}',timeout=800)
@@ -199,7 +199,7 @@ PYMENU'''
         # A newly added unrooted store file detects an unintended real GC.
         cmd('echo synthetic-gc-guard > /tmp/ayusos-unrooted; p=$(nix-store --add /tmp/ayusos-unrooted); test -e "$p"; systemctl start ayusos-cleanup.service; test -e "$p"; test -s /var/lib/ayusos/stable-protected.json; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate',timeout=500)
     boot();preserve_desktop()
-    if scope=='signed-core':
+    if scope in ('signed-core','signed-backend'):
         if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('signed core must remain localhost-only')
         # Separate mandatory future LAN proof. No claims of printer queue
         # persistence, discovery, authenticated SMB or link-scoped firewall
@@ -278,6 +278,7 @@ PYMENU'''
     unchanged(baseline,fact());stage['actual_maintenance_lock_refuses_check']='actual';save()
     for bad in ('expired','tamper'):
         phase(bad);check_only('error',ok=False);unchanged(baseline,fact())
+    if scope=='signed-backend':stage['actual_signature_expiry_tamper_no_mutation']='actual';save()
     phase('valid')
     # Genuine transport negative checks with exact valid signed data:
     # refused connection, untrusted peer certificate, truncated HTTP body.
@@ -329,60 +330,74 @@ PYMENU'''
         else:
             stage['actual_virtual_battery_discharging']='pending-acpi-fixture-compile'
     (out/'native-power.txt').write_text(text);save()
-    # Let real watcher observe power-denied status before restoring availability.
-    time.sleep(40)
-    # Real stable watcher emits one availability notification; capture on
-    # actual session bus, never forge Notification ActionInvoked.
-    cmd("""u=$(id -u rc3test); systemd-run --quiet --collect --unit=ayusos-native-observe --uid=rc3test --setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus --property=StandardOutput=file:/tmp/ayusos-native-notify.log $(command -v dbus-monitor) --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" """)
-
-    n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
-    time.sleep(35)
-    screen=lab.screen('native-update-availability-notification')
-    # Actual V13 Xfce screenshot shows notification at x842..1264,
-    # button x957..1100/y121..149, 1280x800. Scoped OCR, then real click.
-    hits=[]
-    for region in ((.65,0,1,.28),(.65,.62,1,.99)):
-        if lab.find_text(r'actualizacion disponible|update available',screen,region):
-            hits.extend(lab.find_text(r'^preparar actualizacion$',screen,region))
-    # Xfce-only fallback: the exact V13 screenshot visibly contains the
-    # full button label, but sparse OCR omitted its initial P. Require the
-    # same geometry and independent title/body anchors in the actual frame.
-    if not hits and lab.desktop=='xfce' and screen.size==(1280,800):
-        title=lab.find_text(r'^actualizacion disponible$',screen,(.70,.015,.97,.075))
-        body=lab.find_text(r'validada disponible',screen,(.70,.055,.985,.115))
-        clipped=lab.find_text(r'^reparar$|^preparar$',screen,(957/1280,121/800,1100/1280,149/800))
-        if title and body and clipped:
-            hits=clipped
-    if hits:
-        lab.click(*hits[0].center)
-        lab.wait_text(r'mas tarde|later',timeout=40,region=(.20,.20,.80,.85),tag='actual-notification-opens-consent')
-        consent_cancel()
-        stage['actual_notification_action_consent']='actual'
+    backend=scope=='signed-backend'
+    if backend:
+        # Separate backend lab explicitly does NOT prove notification, GUI
+        # consent or PolKit. Actual root coordinator only in disposable VM.
+        n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
+        digest=n['manifestSha256'];assert re.fullmatch(r'[0-9a-f]{64}',digest)
+        unchanged(baseline,fact())
+        cmd(f'test "$(ayusos-stable-update --apply {digest})" = prepared-for-boot',timeout=4000)
+        wait_state('prepared-for-boot')
     else:
-        stage['actual_notification_action_consent']='pending-no-visible-action'
-        gui_action(r'^preparar actualizacion$',False)
-    time.sleep(3);unchanged(baseline,fact())
-    checked=notice()['checkedAt']
-    # Actual native status menu Check button invokes fixed check-only service.
-    status_menu_click(r'^comprobar ahora$','actual-manual-check-menu')
-    close_info()
-    assert notice()['checkedAt']>=checked and notice()['status']=='available'
-    unchanged(baseline,fact());stage['actual_manual_check_menu']='actual';save()
-    time.sleep(40)
-    cmd("""test $(grep -c 'string "Preparar actualización"' /tmp/ayusos-native-notify.log) -eq 1""")
-    stage['signature_expiry_tamper_notification_dedup']='actual';save()
-    gui_action(r'^preparar actualizacion$',False);time.sleep(3);unchanged(baseline,fact())
-    stage['real_gui_cancel_no_mutation']='actual';save()
-    gui_action(r'^preparar actualizacion$',True,auth_cancel=True);time.sleep(3);unchanged(baseline,fact())
-    stage['real_polkit_cancel_no_mutation']='actual';save()
-    gui_action(r'^preparar actualizacion$',True);wait_state('prepared-for-boot');close_info()
+        # Let real watcher observe power-denied status before restoring availability.
+        time.sleep(40)
+        # Real stable watcher emits one availability notification; capture on
+        # actual session bus, never forge Notification ActionInvoked.
+        cmd("""u=$(id -u rc3test); systemd-run --quiet --collect --unit=ayusos-native-observe --uid=rc3test --setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus --property=StandardOutput=file:/tmp/ayusos-native-notify.log $(command -v dbus-monitor) --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" """)
+
+        n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
+        time.sleep(35)
+        screen=lab.screen('native-update-availability-notification')
+        # Actual V13 Xfce screenshot shows notification at x842..1264,
+        # button x957..1100/y121..149, 1280x800. Scoped OCR, then real click.
+        hits=[]
+        for region in ((.65,0,1,.28),(.65,.62,1,.99)):
+            if lab.find_text(r'actualizacion disponible|update available',screen,region):
+                hits.extend(lab.find_text(r'^preparar actualizacion$',screen,region))
+        # Xfce-only fallback: the exact V13 screenshot visibly contains the
+        # full button label, but sparse OCR omitted its initial P. Require the
+        # same geometry and independent title/body anchors in the actual frame.
+        if not hits and lab.desktop=='xfce' and screen.size==(1280,800):
+            title=lab.find_text(r'^actualizacion disponible$',screen,(.70,.015,.97,.075))
+            body=lab.find_text(r'validada disponible',screen,(.70,.055,.985,.115))
+            clipped=lab.find_text(r'^reparar$|^preparar$',screen,(957/1280,121/800,1100/1280,149/800))
+            if title and body and clipped:
+                hits=clipped
+        if hits:
+            lab.click(*hits[0].center)
+            lab.wait_text(r'mas tarde|later',timeout=40,region=(.20,.20,.80,.85),tag='actual-notification-opens-consent')
+            consent_cancel()
+            stage['actual_notification_action_consent']='actual'
+        else:
+            stage['actual_notification_action_consent']='pending-no-visible-action'
+            gui_action(r'^preparar actualizacion$',False)
+        time.sleep(3);unchanged(baseline,fact())
+        checked=notice()['checkedAt']
+        # Actual native status menu Check button invokes fixed check-only service.
+        status_menu_click(r'^comprobar ahora$','actual-manual-check-menu')
+        close_info()
+        assert notice()['checkedAt']>=checked and notice()['status']=='available'
+        unchanged(baseline,fact());stage['actual_manual_check_menu']='actual';save()
+        time.sleep(40)
+        cmd("""test $(grep -c 'string "Preparar actualización"' /tmp/ayusos-native-notify.log) -eq 1""")
+        stage['signature_expiry_tamper_notification_dedup']='actual';save()
+        gui_action(r'^preparar actualizacion$',False);time.sleep(3);unchanged(baseline,fact())
+        stage['real_gui_cancel_no_mutation']='actual';save()
+        gui_action(r'^preparar actualizacion$',True,auth_cancel=True);time.sleep(3);unchanged(baseline,fact())
+        stage['real_polkit_cancel_no_mutation']='actual';save()
+        gui_action(r'^preparar actualizacion$',True);wait_state('prepared-for-boot');close_info()
     prepared=fact();exact(prepared,1,0,1);assert prepared['bootId']==baseline['bootId'] and prepared['booted']==baseline['booted'] and prepared['profile']!=baseline['profile']
     cmd('grep -qx AnimationDuration=120 /etc/nixos/ayusos/config/kwinrc; test ! -x /run/current-system/sw/bin/tree')
-    test_cleanup();stage['real_gui_accept_no_forced_reboot_protected_gc']='actual';save()
+    test_cleanup();stage['actual_backend_apply_no_forced_reboot_protected_gc' if backend else 'real_gui_accept_no_forced_reboot_protected_gc']='actual';save()
     reboot();serve()
     first=fact();exact(first,1,1,1);assert first['booted']==prepared['profile']==first['profile'] and first['bootId']!=baseline['bootId']
     check_only('confirm-needed')
-    gui_action(r'^confirmar arranque$',True);wait_state('applied');close_info()
+    if backend:
+        cmd('test "$(ayusos-stable-update --confirm-booted)" = applied')
+        wait_state('applied');stage['actual_backend_confirm_booted']='actual';save()
+    else:
+        gui_action(r'^confirmar arranque$',True);wait_state('applied');close_info()
     cmd('test ! -e /var/lib/ayusos/stable-protected.json; test ! -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test ! -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate')
     # Same fresh index retained historical next edge, never skipped.
     n=check_only('available');assert n['sequence']==2 and n['manualAllowed'] is True

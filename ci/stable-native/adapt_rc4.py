@@ -92,6 +92,33 @@ def bazaar_catalog(text):
         else:raise RuntimeError('Actual Bazaar catalog control/content not observed')"""
     return one(text,old,new)
 
+def bazaar_remove_observed(text):
+    old="""        self.lab.wait_text(r'eliminar calculadora|desinstalar calculadora|quitar calculadora|remove calculator|uninstall calculator',tag='bazaar-remove-exact-confirmation',timeout=45)
+        self.lab.click_text(r'^quitar$|^eliminar$|^desinstalar$|^remove$|^uninstall$',timeout=30)"""
+    new="""        # Earlier exact install proof and explicit remove click remain.
+        # Bazaar may remove directly rather than presenting a second dialog.
+        deadline=time.monotonic()+60
+        confirmation=False
+        while time.monotonic()<deadline:
+            screen=self.lab.screen('bazaar-remove-after-exact-click')
+            prompt=self.lab.find_text(r'eliminar calculadora|desinstalar calculadora|quitar calculadora|remove calculator|uninstall calculator',screen)
+            if prompt:
+                self.lab.click_text(r'^quitar$|^eliminar$|^desinstalar$|^remove$|^uninstall$',timeout=30,region=(.20,.20,.85,.85),tag='bazaar-remove-exact-confirmation')
+                confirmation=True
+                break
+            if (self.lab.find_text(r'^calculadora$|^calculator$',screen,(.18,.05,.70,.23))
+                and self.lab.find_text(r'gnome',screen,(.18,.10,.72,.28))
+                and self.lab.find_text(r'^instalar$|^install$|^descargar$|^download$',screen,(.65,.07,.92,.25))):
+                probe=self.app('bazaar-calc-removed',timeout=30,check=False)
+                if self.lab.last_guest_rc==0 and 'RC3_BAZAAR_GUI_CALCULATOR_REMOVED_PASS' in probe:break
+            time.sleep(2)
+        else:raise RuntimeError('No verified calculator removal or confirmation')"""
+    text=one(text,old,new)
+    text=one(text,"self.wait_bazaar_action(r'^instalar$|^install$','bazaar-calculator-removed',90)",
+      "self.wait_bazaar_action(r'^instalar$|^install$|^descargar$|^download$','bazaar-calculator-removed',90)")
+    return one(text,"return 'Actual Bazar confirmation for exact Calculator; verified absent both user/system Flatpak'",
+      "return ('Actual Bazaar confirmation' if confirmation else 'Actual direct Bazaar removal')+' for exact Calculator; verified absent both user/system Flatpak'")
+
 def hp_ui(text):
     return one(text,"self.lab.wait_text(r'hp device manager|hp device|no installed|no hp devices|setup device|gestor de dispositivos|dispositivos hp',tag='hp-native-window',timeout=100)",
       "self.lab.wait_text(r'no installed hp devices|no hp devices (found|installed)|no se (han )?encontrado dispositivos hp|no hay dispositivos hp|(?s:hp device manager.*setup device|setup device.*hp device manager|gestor de dispositivos hp.*configurar dispositivo|configurar dispositivo.*gestor de dispositivos hp)',tag='hp-native-window',timeout=100)")
@@ -118,7 +145,7 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
         if name=='rc3_vm.py':raw=transform(raw.decode()).encode()
         elif name=='run-rc4-qa.py':
             raw=raw.replace(b'53ce7e0708052729b4689f26026750c5a652d9e9',source_commit.encode()).replace(b'4d89607e50c7f4b23a685efd40ad3bdf6ce8e420',b'ec861e110633bdf9319ceb9c25671a51bd6a061e')
-            raw=bazaar_catalog(hp_ui(raw.decode())).encode()
+            raw=bazaar_remove_observed(bazaar_catalog(hp_ui(raw.decode()))).encode()
         elif name in ('guest-tools/apps/rc3_apps.sh','guest-tools/rc4-targeted.sh'):
             raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')
             if name.endswith('rc3_apps.sh'):

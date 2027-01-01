@@ -35,10 +35,35 @@ case "$rt" in /run/*) mkdir -p "$(dirname "$rt")"; cp "$w/resolv.conf" "$rt";; *
 mount --bind "$w/hosts" /etc/hosts
 cmp "$w/hosts" /etc/hosts; cmp "$w/resolv.conf" /etc/resolv.conf
 hostname printer
-dbus-daemon --system --fork
+# NixOS generates its own D-Bus configuration from the packages in
+# services.dbus.packages, including Avahi. Never use an unrelated stock
+# config or the actual installed system bus socket.
+config=$(readlink -f /etc/dbus-1/system.conf)
+policy=$(readlink -f /etc/dbus-1/system.d/avahi-dbus.conf)
+for file in "$config" "$policy"; do
+  test -f "$file"
+  case "$file" in /nix/store/*) ;; *) exit 2;; esac
+  store="${file#/nix/store/}"; store="/nix/store/${store%%/*}"
+  grep -Fxq "$store" <<< "$closure"
+done
+grep -Fq 'org.freedesktop.Avahi' "$policy"
+echo NATIVE_PRIVATE_BUS_EXACT_NIXOS_CONFIG_AND_AVAHI_POLICY
+# Only fixture logs, bounded; no Samba auth logs or host bus data.
+trap 'rc=$?; if test "$rc" != 0; then echo NATIVE_PRIVATE_BUS_FAILURE; for f in "$w/dbus.log" "$w/avahi.log"; do if test -f "$f"; then tail -c 8192 "$f"; fi; done; fi' EXIT
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+test ! -e /run/dbus/system_bus_socket
+dbus-daemon --config-file=/etc/dbus-1/system.conf --address="$DBUS_SYSTEM_BUS_ADDRESS" --fork >"$w/dbus.log" 2>&1
+test -S /run/dbus/system_bus_socket
+busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Avahi | grep -qx 'b false'
 avahi-daemon --no-drop-root --no-chroot --no-rlimits -f "$w/avahi.conf" >"$w/avahi.log" 2>&1 &
-for i in $(seq 1 40); do if busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null | grep -qx 'i 2'; then break; fi; sleep 1; done
-busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState | grep -qx 'i 2'
+avpid=$!
+for i in $(seq 1 40); do
+  if busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null | grep -qx 'i 2'; then break; fi
+  kill -0 "$avpid" || exit 1
+  sleep 1
+done
+busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState | grep -qx 'i 2'
+echo NATIVE_PRIVATE_AVAHI_BUS_READY
 ippeveprinter -d "$w/advertised" -p 8631 -r off -k -v AyusOSGenericIPP >"$w/ipp-advertised.log" 2>&1 &
 a=$!
 ippeveprinter -d "$w/manual" -p 8632 -r off -k -v AyusOSGenericManual >"$w/ipp-manual.log" 2>&1 &
