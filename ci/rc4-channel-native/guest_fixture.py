@@ -39,9 +39,9 @@ def keygen():
     STATE.mkdir(mode=0o700,parents=True,exist_ok=False)
     run('openssl','genpkey','-algorithm','RSA','-out',str(STATE/'signer.key'),'-pkeyopt','rsa_keygen_bits:3072',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     run('openssl','pkey','-in',str(STATE/'signer.key'),'-pubout','-out',str(STATE/'signer.pem'))
-    run('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','2','-subj','/CN=RC4 disposable lab CA','-addext','basicConstraints=critical,CA:TRUE','-keyout',str(STATE/'ca.key'),'-out',str(STATE/'ca.pem'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    run('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','2','-subj','/CN=RC4 disposable lab CA','-addext','basicConstraints=critical,CA:TRUE','-addext','keyUsage=critical,keyCertSign,cRLSign','-keyout',str(STATE/'ca.key'),'-out',str(STATE/'ca.pem'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     run('openssl','req','-newkey','rsa:2048','-nodes','-subj','/CN=127.0.0.1','-keyout',str(STATE/'https.key'),'-out',str(STATE/'https.csr'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    (STATE/'https.ext').write_text('subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n')
+    (STATE/'https.ext').write_text('subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n')
     run('openssl','x509','-req','-in',str(STATE/'https.csr'),'-CA',str(STATE/'ca.pem'),'-CAkey',str(STATE/'ca.key'),'-CAcreateserial','-days','2','-sha256','-extfile',str(STATE/'https.ext'),'-out',str(STATE/'https.pem'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def extract_channel(dst):
     assert sha(ARCHIVE)==ARCHIVE_SHA
@@ -143,6 +143,39 @@ def sign_feed(sequence, approved=True, corrupt=False):
         else:raise RuntimeError('Synthetic key accepted under production pin')
         print('PRODUCTION_PIN_REJECTS_SYNTHETIC_LAB_KEY',flush=True)
     print('LAB_FEED_SEQUENCE',sequence,'CORRUPT',corrupt,'DIGEST',sha(feed/'release.json'),flush=True)
+def preflight(sequence, invalid=False):
+    """Read-only diagnostic through immutable native source and exact trust, no state writes."""
+    guard()
+    paths=subprocess.check_output(['nix-store','-qR','/run/current-system'],text=True).splitlines()
+    native=[Path(p) for p in paths if p.endswith('-ayusos-rc4-testing-update-source')]
+    assert len(native)==1 and native[0].parent==Path('/nix/store')
+    assert native[0].resolve(strict=True)==native[0] and native[0].stat().st_uid==0 and not native[0].stat().st_mode&0o022
+    sys.path.insert(0,str(native[0]))
+    import channel_entry as E
+    import update_system as U
+    pem=E.common()
+    assert E.URL==URL and E.ENABLED is True
+    try:
+        # Exact HTTPS code and default verification context; no bypass.
+        raw,sig=U.download(E.URL)
+        print('LAB_NATIVE_PINNED_HTTPS_PASS',sequence,flush=True)
+        tx=E.ChannelRepair(E.SOURCE,E.STATE,E.PROFILE,E.BOOTED,E.BOOTID,E.ROOTS)
+        snap=tx.tree(E.SOURCE)
+        try:
+            preview,watermark=tx.authenticate(raw,sig,pem,snapshot=snap)
+        except subprocess.CalledProcessError:
+            if not invalid:raise
+            print('LAB_NATIVE_INVALID_SIGNATURE_REJECT_PASS',flush=True)
+            return
+        assert not invalid, 'Corrupted signature accepted'
+        assert preview['sequence']==watermark['sequence']==sequence
+        assert preview['status']=='pending'
+        print('LAB_NATIVE_SIGNED_PENDING_READONLY_PASS',sequence,flush=True)
+    except Exception as exc:
+        # No secrets; fixture inputs only. Capture exception class/message
+        # to distinguish TLS, signature, schema, ownership, snapshot and pin.
+        print('LAB_NATIVE_PREFLIGHT_ERROR',type(exc).__name__,str(exc)[:240],flush=True)
+        raise
 def report_state():
     guard()
     state = selected()
@@ -172,6 +205,7 @@ if __name__=='__main__':
     if phase=='bootstrap-stage' and not sys.argv[2:]:stage_bootstrap()
     elif phase=='bootstrap-commit' and sys.argv[2:]==['SYNTHETIC_LAB_OPT_IN']:commit_bootstrap()
     elif phase=='feed':sign_feed(int(sys.argv[2]),approved='pending' not in sys.argv[3:],corrupt='corrupt' in sys.argv[3:])
+    elif phase=='preflight':preflight(int(sys.argv[2]),invalid='invalid' in sys.argv[3:])
     elif phase=='serve':serve()
     elif phase=='state':report_state()
     else:raise SystemExit('Unknown lab phase')

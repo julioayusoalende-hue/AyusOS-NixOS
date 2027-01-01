@@ -45,7 +45,10 @@ def main():
         user("d=$XDG_RUNTIME_DIR/rc4-lab-desktop; test -s \"$d/ready\" && test ! -e \"$d/request\" && rm -f \"$d/response\" && printf '%s\\n' "+op+" > \"$d/request.tmp\" && mv \"$d/request.tmp\" \"$d/request\"")
         if wait:
             out=user("d=$XDG_RUNTIME_DIR/rc4-lab-desktop; for i in $(seq 1 100); do if test -s \"$d/response\"; then echo LAB_DESKTOP_RC=$(cat \"$d/response\"); exit 0; fi; sleep 1; done; exit 1",timeout=110,marker="LAB_DESKTOP_RC=")
-            return int(re.search(r"LAB_DESKTOP_RC=(\d+)",out).group(1))
+            result=int(re.search(r"LAB_DESKTOP_RC=(\d+)",out).group(1))
+            if op=='check':
+                guest("systemctl show ayusos-rc4-testing-check.service -p Result -p ExecMainStatus -p ActiveState --no-pager && journalctl -b -u ayusos-rc4-testing-check.service -u rc4-lab-feed.service --no-pager -n 16 -o cat",timeout=30,check=False)
+            return result
     def notice():
         out=guest("echo LAB_NOTICE=$(cat /var/lib/ayusos/rc4-testing-notice.json)",marker="LAB_NOTICE=")
         return json.loads(re.search(r"LAB_NOTICE=(\{[^\n]+\})",out).group(1))
@@ -111,19 +114,24 @@ def main():
         user("systemctl --user is-active --quiet rc4-lab-notice-monitor.service")
         guest(state_script+" feed 1 corrupt",marker="LAB_FEED_SEQUENCE")
         start_feed()
-        assert desktop_request('check')!=0 and notice()['status']=='error'
+        guest(state_script+" preflight 1 invalid",marker="LAB_NATIVE_INVALID_SIGNATURE_REJECT_PASS")
+        rc=desktop_request('check'); status=notice()
+        assert rc!=0 and status['status']=='error'
         user("systemctl --user start ayusos-rc4-testing-notify.service")
         wait_check_done()
         assert count_available()==0
         assert_same(baseline,state());assert state()['watermark'] is None
         guest(state_script+" feed 5 pending",marker="LAB_FEED_SEQUENCE")
-        assert desktop_request('check')==0 and notice()['status']=='pending'
+        guest(state_script+" preflight 5",marker="LAB_NATIVE_SIGNED_PENDING_READONLY_PASS")
+        rc=desktop_request('check'); status=notice()
+        assert rc==0 and status['status']=='pending',(rc,status)
         pending=state()['watermark'];assert pending['sequence']==5
         assert_same(baseline,state())
         user("systemctl --user start ayusos-rc4-testing-notify.service")
         assert count_available()==0
         guest(state_script+" feed 4",marker="LAB_FEED_SEQUENCE")
-        assert desktop_request('check')!=0 and notice()['status']=='error'
+        rc=desktop_request('check'); status=notice()
+        assert rc!=0 and status['status']=='error'
         assert state()['watermark']==pending
         assert_same(baseline,state())
         print("NATIVE_PENDING_WATERMARK_ANTI_REPLAY_PASS")
@@ -186,6 +194,14 @@ def main():
         queue()
         shutdown();lab.verify_secondary("final")
         print("NATIVE_RC4_CHANNEL_NOTIFICATION_UPDATE_AND_ROLLBACK_PASS")
+    except BaseException:
+        if lab.proc is not None and lab.control is not None:
+            try:
+                guest("journalctl -b -u ayusos-rc4-testing-check.service -u rc4-lab-feed.service --no-pager -n 60 -o cat",timeout=30,check=False)
+                guest("systemctl show ayusos-rc4-testing-check.service -p Result -p ExecMainStatus -p ActiveState --no-pager; cat /var/lib/ayusos/rc4-testing-notice.json 2>/dev/null || true",timeout=30,check=False)
+            except Exception as diagnostic:
+                print('LAB_DIAGNOSTIC_UNAVAILABLE',type(diagnostic).__name__,flush=True)
+        raise
     finally:
         if lab.proc is not None:lab.stop(force=True)
 if __name__=="__main__":main()
