@@ -29,7 +29,6 @@ pkgs.testers.runNixOSTest {
   testScript = ''
     import re
     import shlex
-    import datetime
     import time
 
     start_all()
