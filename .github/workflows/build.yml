@@ -1,7 +1,7 @@
 name: Exact common module headless network printing test (NOT RELEASE)
 on:
   push:
-    branches: [ci/printing-headless-7f7dd6f]
+    branches: [ci/printing-headless-7f7dd6f-typefix]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git -C harness rev-parse HEAD^)" = 71b034f7706b3e5a31cc691a7029695cdd41a9ce
+          test "$(git -C harness rev-parse HEAD^)" = 74a30c8bd178c6c939bf22e615872b88f499aa37
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(git -C source status --porcelain)" = ""

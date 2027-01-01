@@ -109,7 +109,12 @@ pkgs.testers.runNixOSTest {
                 accepted = [l for l in rules.splitlines() if "-A nixos-fw " in l and key in l and "--sport 5353" in l and "--dport 5353" in l and "-j nixos-fw-accept" in l]
                 rejected = [l for l in rules.splitlines() if l.endswith("-A nixos-fw -j nixos-fw-log-refuse")]
                 assert len(accepted)==1 and len(rejected)==1, rules
-                return tuple(int(re.match(r"^\[(\d+):",l).group(1)) for l in accepted+rejected)
+                values = []
+                for line in accepted + rejected:
+                    match = re.match(r"^\[(\d+):", line)
+                    assert match is not None, line
+                    values.append(int(match.group(1)))
+                return tuple(values)
             def send(family,ttl,dst):
                 fam = "AF_INET6" if family==6 else "AF_INET"
                 proto = "IPPROTO_IPV6" if family==6 else "IPPROTO_IP"
