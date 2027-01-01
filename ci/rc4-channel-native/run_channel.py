@@ -63,23 +63,33 @@ def main():
             if count_available()==1:return
             time.sleep(2)
         raise RuntimeError("No unique real availability notification")
-    def wait_anchored_action(label,app,timeout=35,tag=None):
+    def wait_anchored_action(label,app,timeout=35,tag=None,expected_mode=None):
         # Both observations are fresh. Standalone token grouping and popup/dialog
         # context must agree; never choose a body-word or stale coordinate.
-        from ocr_guard import observed_action
+        from ocr_guard import observed_action,stable_action
         deadline=time.monotonic()+timeout
         last_error='Control not observed'
+        def native_dialog_identity():
+            out=guest(state_script+" dialog-context",timeout=30,check=False)
+            if lab.last_guest_rc!=0:raise ValueError('Foreground native consent identity not verified')
+            m=re.search(r'LAB_NATIVE_FOREGROUND_ZENITY_CONTEXT_PASS (0x[0-9a-f]+) (\\d+) (notification|manual)',out)
+            if not m:raise ValueError('No real native foreground consent process')
+            identity=m.groups()
+            if expected_mode is not None and identity[-1]!=expected_mode:
+                raise ValueError("Dialog is not from requested notification/manual entry")
+            return identity
         while time.monotonic()<deadline:
             try:
                 first=lab.screen()
                 path=lab.work/'ocr-action-current.png';first.save(path)
                 a=observed_action(path,app,label)
+                identity=native_dialog_identity() if app=='zenity' else None
                 time.sleep(0.35)
                 second=lab.screen();second.save(path)
                 b=observed_action(path,app,label)
-                if (abs(a.center[0]-b.center[0])>4 or abs(a.center[1]-b.center[1])>4
-                        or abs(a.w-b.w)>4 or abs(a.h-b.h)>4):
-                    raise ValueError('Control moved between fresh screenshots')
+                if app=='zenity' and native_dialog_identity()!=identity:
+                    raise ValueError('Native foreground dialog identity changed')
+                stable_action(a,b)
                 if tag:
                     lab.snap_no+=1
                     second.save(lab.evidence/f'{lab.snap_no:03d}-{tag}.png')
@@ -90,9 +100,9 @@ def main():
                 time.sleep(0.5)
         lab.screen('actual-anchored-control-timeout')
         raise RuntimeError(last_error)
-    def click_exact(label,app):
+    def click_exact(label,app,expected_mode=None):
         # Actual rendered UI, not a forged D-Bus signal or hidden test hook.
-        x,y=wait_anchored_action(label,app,timeout=20 if app=='xfce4-notifyd' else 45,tag='actual-anchored-button')
+        x,y=wait_anchored_action(label,app,timeout=20 if app=='xfce4-notifyd' else 45,tag='actual-anchored-button',expected_mode=expected_mode)
         lab.click(x,y)
         return 'observed-contextual-ocr'
     def assert_same(a,b):
@@ -160,11 +170,11 @@ def main():
         wait_available();assert_same(baseline,state())
         lab.screen("actual-availability-notification")
         mode=click_exact("Actualizar","xfce4-notifyd")
-        wait_anchored_action("Más tarde","zenity",timeout=60,tag="notification-opens-consent")
+        wait_anchored_action("Más tarde","zenity",timeout=60,tag="notification-opens-consent",expected_mode="notification")
         assert "ActionInvoked" in monitor(),"No actual notification server action signal"
         print("NATIVE_NOTIFICATION_ACTION_OPENED_CONSENT",mode,flush=True)
         assert_same(baseline,state())
-        click_exact("Más tarde","zenity");wait_check_done()
+        click_exact("Más tarde","zenity",expected_mode="notification");wait_check_done()
         assert_same(baseline,state())
         user("cat ~/.cache/ayusos-rc4-testing/seen.json",marker=digest)
         assert desktop_request('check')==0
@@ -176,8 +186,8 @@ def main():
         # Actual manual menu's executable entry, then real explicit GUI
         # confirmation and PolKit authentication in synthetic lab session.
         desktop_request('gui',wait=False)
-        wait_anchored_action("Actualizar","zenity",timeout=60,tag="manual-consent")
-        click_exact("Actualizar","zenity")
+        wait_anchored_action("Actualizar","zenity",timeout=60,tag="manual-consent",expected_mode="manual")
+        click_exact("Actualizar","zenity",expected_mode="manual")
         lab.wait_text(r"autenticacion|authentication|contrasena|password",timeout=60,tag="actual-polkit-prompt")
         # Only the already-known disposable fixture password; no real user secret.
         lab.type_text("RC4-disposable-local-fixture-only");lab.key("ret")

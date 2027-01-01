@@ -176,6 +176,39 @@ def preflight(sequence, invalid=False):
         # to distinguish TLS, signature, schema, ownership, snapshot and pin.
         print('LAB_NATIVE_PREFLIGHT_ERROR',type(exc).__name__,str(exc)[:240],flush=True)
         raise
+def dialog_context():
+    """Observe actual foreground consent process; no action/no mutation."""
+    guard()
+    from dialog_identity import active_window,window_pid,zenity_from_gui,verify_process
+    def prop(*args):
+        return subprocess.check_output(['runuser','-u','rc4lab','--','env','HOME=/home/rc4lab',
+            'DISPLAY=:0','XAUTHORITY=/home/rc4lab/.Xauthority','LC_ALL=C.UTF-8','xprop',*args],
+            text=True,timeout=10)
+    windows=prop('-root','_NET_ACTIVE_WINDOW')
+    wid=active_window(windows)
+    pid=window_pid(prop('-id',wid,'_NET_WM_PID','_NET_WM_NAME','WM_CLASS'))
+    proc=Path('/proc')/str(pid)
+    paths=subprocess.check_output(['nix-store','-qR','/run/current-system'],text=True).splitlines()
+    native=[Path(p) for p in paths if p.endswith('-ayusos-rc4-testing-gui')]
+    assert len(native)==1 and native[0].parent==Path('/nix/store')
+    gui=native[0];zenity=zenity_from_gui(gui.read_text())
+    exe=Path(os.readlink(proc/'exe'))
+    def info(p):
+        values=dict(line.split(':',1) for line in (p/'status').read_text().splitlines() if ':' in line)
+        ids=[int(x) for x in values['Uid'].split()]
+        assert ids==[1000]*4
+        args=(p/'cmdline').read_bytes().rstrip(bytes([0])).decode('utf-8').split(chr(0))
+        return int(values['PPid']),args
+    ppid,args=info(proc)
+    parent=Path('/proc')/str(ppid);_,parent_args=info(parent)
+    immutable=all(p.resolve(strict=True)==p and p.stat().st_uid==0 and not p.stat().st_mode&0o022
+                  for p in (gui,zenity,exe))
+    mode=verify_process(exe=str(exe),argv=args,uid=1000,parent_uid=1000,parent_argv=parent_args,
+        zenity=zenity,gui_path=gui,root_owned_readonly=immutable)
+    # Check same foreground window at end; call again for second fresh frame.
+    assert active_window(prop('-root','_NET_ACTIVE_WINDOW'))==wid
+    assert (proc/'cmdline').read_bytes().rstrip(bytes([0])).decode('utf-8').split(chr(0))==args
+    print('LAB_NATIVE_FOREGROUND_ZENITY_CONTEXT_PASS',wid,pid,mode,flush=True)
 def report_state():
     guard()
     state = selected()
@@ -206,6 +239,7 @@ if __name__=='__main__':
     elif phase=='bootstrap-commit' and sys.argv[2:]==['SYNTHETIC_LAB_OPT_IN']:commit_bootstrap()
     elif phase=='feed':sign_feed(int(sys.argv[2]),approved='pending' not in sys.argv[3:],corrupt='corrupt' in sys.argv[3:])
     elif phase=='preflight':preflight(int(sys.argv[2]),invalid='invalid' in sys.argv[3:])
+    elif phase=='dialog-context':dialog_context()
     elif phase=='serve':serve()
     elif phase=='state':report_state()
     else:raise SystemExit('Unknown lab phase')

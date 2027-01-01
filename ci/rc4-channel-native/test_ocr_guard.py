@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 import unittest
-from ocr_guard import Box,notification_action,dialog_action,observed_action,parse_tsv
+from ocr_guard import Box,notification_action,dialog_action,observed_action,parse_tsv,stable_action,dialog_body_bounds
 
 def line(text,x,y,w,h=12): return [Box(text,x,y,w,h)]
 
@@ -18,6 +18,23 @@ class Guard(unittest.TestCase):
     def test_actual_screenshot(self):
         if self.screenshot is None:self.skipTest("Original PNG kept in private verified evidence; exact TSV regression runs separately")
         a=observed_action(self.screenshot,'xfce4-notifyd','Actualizar');self.assertEqual(a.center,(1206,114));self.assertEqual(a.text,'Actualizar')
+    def test_actual_native_dialog_both_buttons(self):
+        if self.dialog_screenshot is None:self.skipTest('Original dialog PNG retained privately')
+        self.assertEqual(observed_action(self.dialog_screenshot,'zenity','Actualizar').center,(775,460))
+        self.assertEqual(observed_action(self.dialog_screenshot,'zenity','Más tarde').center,(505,460))
+    def test_body_crop_empty_or_wrong(self):
+        for body in ('','Se reiniciará automáticamente. La anterior no seguirá disponible.','Corrección de impresión HP y descubrimiento de impresoras en red. Se preparará una nueva generación; tu equipo NO se reiniciará automáticamente.'):
+            with self.assertRaises(ValueError):dialog_action(self.dialog(),'Actualizar',body_text=body)
+    def test_crop_wrong_title_geometry(self):
+        d=self.dialog();d[0]=line('AyusOS · Actualizaciones TESTING',420,260,350)
+        with self.assertRaises(ValueError):dialog_body_bounds(d,1280,800)
+    def test_duplicate_dialog_title(self):
+        d=self.dialog()+[line('AyusOS · Actualizaciones TESTING',40,70,350)]
+        with self.assertRaises(ValueError):dialog_action(d,'Actualizar')
+    def test_fresh_coordinates(self):
+        a=Box('Actualizar',738,455,74,11);b=Box('Actualizar',736,456,75,11)
+        self.assertEqual(stable_action(a,b),b.center)
+        with self.assertRaises(ValueError):stable_action(a,Box('Actualizar',770,455,74,11))
     def test_exact_prior_native_ocr_rows(self):
         groups=parse_tsv(Path(__file__).with_name("prior-notification.tsv").read_text());a=notification_action(groups,"Actualizar");self.assertEqual(a.center,(1206,114));self.assertEqual(a.text,"Actualizar")
     def test_body_mention_is_not_button(self):
@@ -45,4 +62,4 @@ class Guard(unittest.TestCase):
         with self.assertRaises(ValueError):dialog_action(d,'Actualizar')
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('screenshot',type=Path,nargs='?');a=p.parse_args();Guard.screenshot=a.screenshot;unittest.main(argv=['test_ocr_guard'],verbosity=2)
+    p=argparse.ArgumentParser();p.add_argument('screenshot',type=Path,nargs='?');p.add_argument('--dialog-screenshot',type=Path);a=p.parse_args();Guard.screenshot=a.screenshot;Guard.dialog_screenshot=a.dialog_screenshot;unittest.main(argv=['test_ocr_guard'],verbosity=2)

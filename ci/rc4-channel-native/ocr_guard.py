@@ -88,7 +88,7 @@ def button_spans(groups):
     return out
 
 
-def dialog_action(groups,label):
+def dialog_layout(groups):
     lines=[merge(g) for g in groups]
     title=unique(lines,lambda v:'actualizaciones testing' in norm(v.text),'Dialog title')
     spans=button_spans(groups)
@@ -100,26 +100,64 @@ def dialog_action(groups,label):
     if not (abs(cancel.center[1]-apply.center[1])<=height
             and (cancel.right+height<apply.x or apply.right+height<cancel.x)):
         raise ValueError('Dialog controls not visibly separated on one row')
+    return lines,title,cancel,apply,height,row_y
+
+
+def dialog_action(groups,label,body_text=None):
+    lines,title,cancel,apply,height,row_y=dialog_layout(groups)
     body=[v for v in lines if title.bottom<=v.y and v.bottom<row_y
           and (v.x<=max(cancel.right,apply.right)+8*height)
           and (v.right>=min(title.x,cancel.x,apply.x)-8*height)]
     body.sort(key=lambda v:(v.y,v.x))
-    content=norm(' '.join(v.text for v in body))
+    content=norm(body_text if body_text is not None else ' '.join(v.text for v in body))
     # Exact semantics, insensitive only to Tesseract's accents and line breaks.
-    if not (re.search(r'se preparara una nueva generaci(?:on|en)',content)
+    if not ('correccion de impresion hp' in content
+            and 'descubrimiento de impresoras en' in content
+            and re.search(r'se preparara una nueva generaci(?:on|en)',content)
             and 'no se reiniciara automaticamente' in content
             and 'anterior seguira disponible' in content):
         raise ValueError('Dialog context is not authenticated-update consent')
-    if not body or row_y-max(v.bottom for v in body)>8*height:
+    if body_text is None and (not body or row_y-max(v.bottom for v in body)>8*height):
         raise ValueError('Dialog action is not near its context')
     if norm(label)=='mas tarde':return cancel
     if norm(label)=='actualizar':return apply
     raise ValueError('Unexpected dialog action')
 
 
+def dialog_body_bounds(groups,width,height_px):
+    _,title,cancel,apply,h,row_y=dialog_layout(groups)
+    left=max(0,min(title.x,cancel.x,apply.x)-6*h)
+    right=min(width,max(title.right,cancel.right,apply.right)+6*h)
+    top=title.bottom+1
+    bottom=row_y-1
+    if not (0<=left<right<=width and 0<=top<bottom<=height_px
+            and 2*h<bottom-top<20*h and right-left>=10*h):
+        raise ValueError('Dialog body crop geometry is ambiguous')
+    return left,top,right,bottom
+
+
+def read_dialog_body(image_path,groups):
+    # Dynamic crop from actual visible title/buttons, never hardcoded screen
+    # position. Render to in-memory PNG at 4x; original screenshot untouched.
+    from PIL import Image
+    with Image.open(image_path) as image:
+        bounds=dialog_body_bounds(groups,image.width,image.height)
+        region=image.crop(bounds)
+        data=io.BytesIO()
+        region.resize((region.width*4,region.height*4),Image.Resampling.LANCZOS).save(data,format='PNG')
+    cp=subprocess.run(['tesseract','stdin','stdout','-l','spa+eng','--psm','6'],
+                      input=data.getvalue(),check=True,capture_output=True)
+    return cp.stdout.decode('utf-8',errors='strict')
+
+def stable_action(a,b):
+    if (abs(a.center[0]-b.center[0])>4 or abs(a.center[1]-b.center[1])>4
+            or abs(a.w-b.w)>4 or abs(a.h-b.h)>4):
+        raise ValueError("Control moved between fresh screenshots")
+    return b.center
+
 def observed_action(image_path:Path,app,label):
     tsv=subprocess.run(['tesseract',str(image_path),'stdout','-l','spa+eng','--psm','11','tsv'],check=True,text=True,capture_output=True).stdout
     groups=parse_tsv(tsv)
     if app=='xfce4-notifyd' and label=='Actualizar':return notification_action(groups,label)
-    if app=='zenity' and label in ('Actualizar','Más tarde'):return dialog_action(groups,label)
+    if app=='zenity' and label in ('Actualizar','Más tarde'):return dialog_action(groups,label,body_text=read_dialog_body(image_path,groups))
     raise ValueError('Unexpected interaction')

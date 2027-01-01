@@ -46,7 +46,7 @@ in {
     X-GNOME-Autostart-enabled=true
     OnlyShowIn=XFCE;
   '';
-  environment.systemPackages = [ pkgs.python3 pkgs.openssl probe ];
+  environment.systemPackages = [ pkgs.python3 pkgs.openssl probe pkgs.xprop ];
 
   services.displayManager.autoLogin = { enable = true; user = "rc4lab"; };
   # Disable unrelated periodic tasks only; actual update timer remains unmodified.
