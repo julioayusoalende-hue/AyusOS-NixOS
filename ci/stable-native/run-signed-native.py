@@ -136,7 +136,30 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
             time.sleep(4)
         raise TimeoutError('No actual native status '+expect)
     def status_menu_click(label,tag):
-        lab.launch_gui('ayusos-stable-update-gui --status')
+        # Actual V15 Xfce failure screenshot showed slash in EVERY
+        # hyphen slot (including --status): ES physical keys on US GUI.
+        # Verify exact rendered command BEFORE Enter; if necessary retry
+        # once with alternate physical layout, never change the guest's
+        # own settings and never execute a malformed command.
+        lab.gui()
+        lab.key('alt-f2');time.sleep(1)
+        command='ayusos-stable-update-gui --status'
+        pattern=r'^ayusos\s*-\s*stable\s*-\s*update\s*-\s*gui\s+-\s*-\s*status$'
+        layouts=('us','es') if lab.desktop=='xfce' else ('es','us')
+        for layout in layouts:
+            lab.key('ctrl-a')
+            lab.type_text(command,layout=layout)
+            time.sleep(1)
+            screen=lab.screen()
+            region=(.15,.02,.95,.73)
+            if lab.find_text(pattern,screen,region):
+                lab.screen('actual-status-command-verified')
+                print('NATIVE_ACTUAL_VISIBLE_STATUS_COMMAND',layout,flush=True)
+                lab.key('ret');time.sleep(2)
+                break
+        else:
+            lab.fulltext('actual-status-command-unverified')
+            raise RuntimeError('Exact status launcher text not visible; no command executed')
         expected={'^preparar actualizacion$':'Preparar actualización',
                   '^confirmar arranque$':'Confirmar arranque',
                   '^comprobar ahora$':'Comprobar ahora'}[label]
