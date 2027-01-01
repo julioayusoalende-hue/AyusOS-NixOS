@@ -154,6 +154,24 @@ def feed(obj,name=None):
     write(R/'index.json',raw);write(R/'index.sig',sig)
 def publish_saved(name):
     for suffix in ('json','sig'):write(R/('index.'+suffix),(R/(name+'.'+suffix)).read_bytes())
+def locked_metadata(P, value):
+    # Nix 2.35.6 metadata exposes internal fetcher "__final"; its
+    # lock-file serializer drops it for backwards compatibility, as does
+    # flake prefetch. Accept only the documented exact true internal flag
+    # here, NEVER extend the product signed lock schema.
+    if type(value) is not dict:
+        raise ValueError('NATIVE_NIX_METADATA_LOCKED_NOT_OBJECT')
+    candidate=dict(value)
+    if '__final' in candidate:
+        if candidate['__final'] is not True:
+            raise ValueError('NATIVE_NIX_METADATA_FINAL_FLAG_NOT_TRUE')
+        del candidate['__final']
+    # Preserve strict exact six-field product admission; print names only
+    # so future unexpected metadata fails closed with useful diagnostics.
+    print('NATIVE_NIX_METADATA_LOCKED_FIELDS',','.join(sorted(value)),flush=True)
+    P.locked(candidate)
+    return candidate
+
 def create_feed(allow_next=True):
     P,I,F,U=product();assert facts()['booted']==facts()['profile']
     assert sha(Path('/etc/ayusos/stable-update-public.pem').read_bytes())==sha((R/'public.pem').read_bytes())
@@ -176,7 +194,7 @@ def create_feed(allow_next=True):
         try:
             meta=run('nix','flake','metadata','--no-write-lock-file','--json',
                      'github:NixOS/nixpkgs/'+LAB_NEXT_PIN,capture_output=True,timeout=600)
-            candidate=P.load(meta.stdout)['locked'];P.locked(candidate)
+            candidate=locked_metadata(P,P.load(meta.stdout)['locked'])
             assert candidate['rev']==LAB_NEXT_PIN and candidate['rev']!=pin['rev'] and candidate['lastModified']>pin['lastModified']
             from urllib.parse import quote
             ref='github:NixOS/nixpkgs/'+LAB_NEXT_PIN+'?narHash='+quote(candidate['narHash'],safe='')

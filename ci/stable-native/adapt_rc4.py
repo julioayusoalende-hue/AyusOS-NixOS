@@ -75,6 +75,17 @@ def hp_ui(text):
     return one(text,"self.lab.wait_text(r'hp device manager|hp device|no installed|no hp devices|setup device|gestor de dispositivos|dispositivos hp',tag='hp-native-window',timeout=100)",
       "self.lab.wait_text(r'no installed hp devices|no hp devices (found|installed)|no se (han )?encontrado dispositivos hp|no hay dispositivos hp|(?s:hp device manager.*setup device|setup device.*hp device manager|gestor de dispositivos hp.*configurar dispositivo|configurar dispositivo.*gestor de dispositivos hp)',tag='hp-native-window',timeout=100)")
 
+def user_home_cwd(text, display=False):
+    # runuser without a login shell inherits root's CWD (/root). Even
+    # absolute input files may fail when wrapped GUI tools call cd "$PWD".
+    # Existing verified home path and user stay unchanged. Do not use
+    # login-shell environment or alter user config.
+    common='as_user() { runuser -u "$user" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"'
+    end=' "${display_env[@]}" "$@"; }' if display else ' "$@"; }'
+    original=common+end
+    fixed=original.replace('as_user() { runuser','as_user() ( cd -- "$home" && runuser',1).replace('; }',' )',1)
+    return one(text,original,fixed)
+
 def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
     if not re.fullmatch(r'[a-f0-9]{40}',source_commit):raise ValueError('actual source commit')
     src,dest=Path(src),Path(dest)
@@ -89,8 +100,10 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
             raw=hp_ui(raw.decode()).encode()
         elif name in ('guest-tools/apps/rc3_apps.sh','guest-tools/rc4-targeted.sh'):
             raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')
-            if name.endswith('rc3_apps.sh'):raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
-            else:raw=hp_target(raw.decode()).encode()
+            if name.endswith('rc3_apps.sh'):
+                raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
+                raw=user_home_cwd(raw.decode()).encode()
+            else:raw=user_home_cwd(hp_target(raw.decode()),display=True).encode()
         # Don't run old guest-validate.sh (RC4's absent channel requirement).
         out.write_bytes(raw)
 if __name__=='__main__':main(*sys.argv[1:])

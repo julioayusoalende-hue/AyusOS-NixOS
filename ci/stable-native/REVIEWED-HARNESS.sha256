@@ -1,4 +1,4 @@
-ec676f70cbac8b930c3919e3c39e6894489a3501b4eaf6d017f7b809f40717a2  ./adapt_rc4.py
+036d03ac62bd3d4b3d9e477edf72ba4cef5fac6abf5455f3752d3e1eac100dc6  ./adapt_rc4.py
 2906c3f8ea682e9a9489d31808d315109889ca0f70e86bbd9d3cfbe5f8e3cbfd  ./bios-preflight.py
 ce505a3ac437fe09d386ac09529d35fd3e732be58d7133ca66954a90a659f9ba  ./brand-runtime.sh
 e686145195a23070215cae7f5ea15e3c1e659abd24b2ff2e411c307748837d91  ./candidate_custody.py
@@ -28,6 +28,6 @@ a5f6530622d4ecb38f8126c03991225464c881691333cac4fc2ff4fd61effcd8  ./prior-rc4/te
 847bc6c27608d66e1e13cb603ba5df8193afd7b4302f7eee2abd030b123a47ff  ./profile-gates.sh
 c3a0cc3398c735edad79d2fb8a10d7b9443d2ece9550fd12601c57d6abd8f4d5  ./run-first-install.py
 50bd0a55517dea8a5bbc32afda07cda6f92be686618b629980af57fd32d7d403  ./run-signed-native.py
-dca605df677e75cc9fd5ae3fcca3d445f2f9f1ce19dd223b4a75d7f91e8b9c29  ./signed-lab.py
+1b62863167572a926df1623cab4aa596b002068fee69b2a20e51b2c94b2a3b15  ./signed-lab.py
 e107aef59ec0ba9948b6580d2309984b7ce30bcf0b48c0d35e6b0ad51d3ff66d  ./unpack-candidate.py
 9d47dedfb4bf785513f9b0210696e4d59d16917fe64fecd38b7eae66956d3c81  ./validate-installed.sh
