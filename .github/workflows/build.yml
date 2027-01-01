@@ -1,7 +1,7 @@
 name: Installed RC4 signed channel notification and rollback (SYNTHETIC LAB ONLY)
 on:
   push:
-    branches: [ci/rc4-channel-native-v2-strict-tls]
+    branches: [ci/rc4-channel-native-v2-contextual-ocr]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted
           test -c /dev/kvm
-          test "$(git -C harness rev-parse HEAD^)" = 3ad5d3c210d50349b40781e191c5bf85caf27d21
+          test "$(git -C harness rev-parse HEAD^)" = e70775e62a6366b8f1f34dd6edcab18b83223a3b
           if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-channel-native/|^\.github/workflows/build\.yml$'; then exit 1; fi
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
@@ -48,7 +48,9 @@ jobs:
           cp harness/ci/rc4-qa/guest-tools/qa-agent.sh "$d/tools/"
           base64 -d "$h/V2.tar.gz.b64" > "$d/tools/RC4-TESTING-channel-private-V2-UNSIGNED.tar.gz"
           echo '6fb8a4431baf26be2cd01adf789f477a88380321c679b9588e74664affe780a9  RC4-TESTING-channel-private-V2-UNSIGNED.tar.gz' | (cd "$d/tools" && sha256sum -c -)
-          python3 -m py_compile "$h"/{host_adapter,run_channel,guest_fixture,notification_probe}.py
+          python3 -m py_compile "$h"/{host_adapter,run_channel,guest_fixture,notification_probe,ocr_guard,test_ocr_guard}.py
+          echo "5f85fc8ff86ded29d1dd3b88a7d298e2c51a552db37f780b8652ce64dee4c533  prior-notification.tsv" | (cd "$h" && sha256sum -c -)
+          python3 "$h/test_ocr_guard.py"
           tar -tzf "$d/tools/RC4-TESTING-channel-private-V2-UNSIGNED.tar.gz"
       - uses: cachix/install-nix-action@v31
         with:

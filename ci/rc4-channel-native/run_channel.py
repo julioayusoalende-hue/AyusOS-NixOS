@@ -63,21 +63,38 @@ def main():
             if count_available()==1:return
             time.sleep(2)
         raise RuntimeError("No unique real availability notification")
+    def wait_anchored_action(label,app,timeout=35,tag=None):
+        # Both observations are fresh. Standalone token grouping and popup/dialog
+        # context must agree; never choose a body-word or stale coordinate.
+        from ocr_guard import observed_action
+        deadline=time.monotonic()+timeout
+        last_error='Control not observed'
+        while time.monotonic()<deadline:
+            try:
+                first=lab.screen()
+                path=lab.work/'ocr-action-current.png';first.save(path)
+                a=observed_action(path,app,label)
+                time.sleep(0.35)
+                second=lab.screen();second.save(path)
+                b=observed_action(path,app,label)
+                if (abs(a.center[0]-b.center[0])>4 or abs(a.center[1]-b.center[1])>4
+                        or abs(a.w-b.w)>4 or abs(a.h-b.h)>4):
+                    raise ValueError('Control moved between fresh screenshots')
+                if tag:
+                    lab.snap_no+=1
+                    second.save(lab.evidence/f'{lab.snap_no:03d}-{tag}.png')
+                print('NATIVE_ACTUAL_ANCHORED_UI_CONTROL',app,label, b.center,flush=True)
+                return b.center
+            except ValueError as exc:
+                last_error=str(exc)
+                time.sleep(0.5)
+        lab.screen('actual-anchored-control-timeout')
+        raise RuntimeError(last_error)
     def click_exact(label,app):
-        # Prefer actual accessibility action. Fallback only to a currently
-        # observed exact GUI control, never fixed coordinates or fake D-Bus.
-        out=user("rc4-lab-notification-probe "+shlex.quote(app)+" "+shlex.quote(label),timeout=30,check=False)
-        if "REAL_ATSPI_ACTION" in out and lab.last_guest_rc==0:return "atspi"
-        lab.gui()
-        pattern="^"+re.escape(qa.norm(label))+"$"
-        lab.wait_text(pattern,timeout=35,tag="actual-button")
-        hits=lab.find_text(pattern)
-        if not hits:raise RuntimeError("Actual GUI action absent: "+label)
-        centers=[h.center for h in hits]
-        x,y=centers[0]
-        if any(abs(cx-x)>30 or abs(cy-y)>20 for cx,cy in centers):raise RuntimeError("Ambiguous actual GUI action")
+        # Actual rendered UI, not a forged D-Bus signal or hidden test hook.
+        x,y=wait_anchored_action(label,app,timeout=20 if app=='xfce4-notifyd' else 45,tag='actual-anchored-button')
         lab.click(x,y)
-        return "observed-gui"
+        return 'observed-contextual-ocr'
     def assert_same(a,b):
         for k in ("profile","booted","bootId","sourceDigest","otherSourceDigest","peripherals","journal"):
             assert a[k]==b[k],(k,a[k],b[k])
@@ -143,7 +160,7 @@ def main():
         wait_available();assert_same(baseline,state())
         lab.screen("actual-availability-notification")
         mode=click_exact("Actualizar","xfce4-notifyd")
-        lab.wait_text(r"se preparara una nueva generacion|correccion de impresion",timeout=60,tag="notification-opens-consent")
+        wait_anchored_action("Más tarde","zenity",timeout=60,tag="notification-opens-consent")
         assert "ActionInvoked" in monitor(),"No actual notification server action signal"
         print("NATIVE_NOTIFICATION_ACTION_OPENED_CONSENT",mode,flush=True)
         assert_same(baseline,state())
@@ -159,7 +176,7 @@ def main():
         # Actual manual menu's executable entry, then real explicit GUI
         # confirmation and PolKit authentication in synthetic lab session.
         desktop_request('gui',wait=False)
-        lab.wait_text(r"se preparara una nueva generacion|correccion de impresion",timeout=60,tag="manual-consent")
+        wait_anchored_action("Actualizar","zenity",timeout=60,tag="manual-consent")
         click_exact("Actualizar","zenity")
         lab.wait_text(r"autenticacion|authentication|contrasena|password",timeout=60,tag="actual-polkit-prompt")
         # Only the already-known disposable fixture password; no real user secret.
