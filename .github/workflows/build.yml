@@ -1,13 +1,13 @@
-name: Installed RC4 bootstrap V3 synthetic outer verification and recovery (LAB ONLY)
+name: RC4 runtime hold D-Bus diagnostic (disposable unit only)
 on:
   push:
-    branches: [ci/rc4-bootstrap-native-v3-proof]
+    branches: [ci/rc4-bootstrap-systemd-hold-diagnostic]
 permissions:
   contents: read
 jobs:
-  installed-bootstrap:
+  diagnostic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,120 +19,41 @@ jobs:
           ref: 53ce7e0708052729b4689f26026750c5a652d9e9
           path: source
           persist-credentials: false
-      - name: Exact source and reviewed bootstrap fixture preflight
+      - name: Pin and syntax preflight
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted && test -c /dev/kvm
-          test "$(git -C harness rev-parse HEAD^)" = 94cac550685a7cc76763d28549f2ae2b8aa93e10
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-bootstrap-native/bootstrap_fixture\.py$|^\.github/workflows/build\.yml$'; then exit 1; fi
+          test "$(git -C harness rev-parse HEAD^)" = c5cd47f2ff225d896afe5795455ecaa0167c0dd1
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-bootstrap-native/hold-diagnostic\.nix$|^\.github/workflows/build\.yml$'; then exit 1; fi
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
-          test "$(cat source/config/testing-channel.json)" = null
           test "$(jq -r '.nodes.nixpkgs.locked.rev' source/flake.lock)" = c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684
-          d="$RUNNER_TEMP/fixture"
-          mkdir -p "$d/fixture-root" "$d/original-payload" "$d/tools" "$d/bootstrap-preflight"
-          git -C source archive HEAD | tar -xf - -C "$d/original-payload"
-          python3 - "$d" <<'PY'
-          import sys
-          from pathlib import Path
-          d=Path(sys.argv[1]);sys.path.insert(0,str(d/'original-payload/installer'))
-          from target import prepare_target
-          prepare_target(d/'fixture-root','xfce',d/'original-payload')
-          f=d/'fixture-root/etc/nixos/ayusos-profile.nix';raw=f.read_bytes();assert raw.endswith(b'}\n')
-          f.write_bytes(raw[:-2]+b'  environment.etc."rc4-lab-custom-marker".text = "RC4 disposable custom settings preserved";\n}\n')
-          PY
-          h=harness/ci/rc4-bootstrap-native
-          p=harness/ci/rc4-channel-native
-          cp "$p"/{configuration,hardware-configuration,lab}.nix "$d/fixture-root/etc/nixos/"
-          cp "$p"/eval-image.nix "$d/"
-          test "$(sha256sum "$d/fixture-root/etc/nixos/flake.lock"|cut -d' ' -f1)" = 863aff7090f81e9739a71a6970c0cb76b401d4adfa42323f0f92df5541248d1c
-          test "$(sha256sum "$d/fixture-root/etc/nixos/ayusos/config/managed-packages.json"|cut -d' ' -f1)" = 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570
-          test "$(sha256sum "$d/fixture-root/etc/nixos/ayusos/modules/peripherals.nix"|cut -d' ' -f1)" = d3ebd25d3288a03da5664d2b2456e9d2fead889a1f4013c6bceeea33ebc51340
-          (cd "$h" && sha256sum -c <<'HASHES'
-          4a40ffb548ffd46dbf1dedd6a3495eeae29b80ed0250942d454b6088b73d97c8  verify_extract.py
-          27f937461cd05f869d1ecb48876f515f49bebb5703d0b8b5683f57b5145ff069  test_bootstrap.py
-          5a8fa66ad2e03f1efaee0b6e01cf8dc659354f6a19b611a8e66c9db8d70e8c6e  test_loader.py
-          caf941b582a19297b86f6bdf534176d519bae438ddfc345dc90b22264ce3ec96  test_transaction.py
-          863aff7090f81e9739a71a6970c0cb76b401d4adfa42323f0f92df5541248d1c  installed-flake.lock
-          37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570  managed-packages.json
-          HASHES
-          )
-          cp "$h"/{bootstrap_fixture,verify_extract}.py "$d/tools/"
-          cp "$p"/guest_fixture.py "$d/tools/"
-          cp harness/ci/rc4-qa/guest-tools/qa-agent.sh "$d/tools/"
-          base64 -d "$h/inner-bootstrap.tar.gz.b64" > "$d/tools/rc4-testing-bootstrap.tar.gz"
-          echo 'b8ff1729a3fd5260e0fddacd4a5619f6b49430dacd71f376ed54ea640371214c  rc4-testing-bootstrap.tar.gz' | (cd "$d/tools" && sha256sum -c -)
-          cp "$d/tools/rc4-testing-bootstrap.tar.gz" "$d/bootstrap-preflight/"
-          tar xzf "$d/tools/rc4-testing-bootstrap.tar.gz" -C "$d/bootstrap-preflight"
-          cp "$h"/{verify_extract.py,test_bootstrap.py,test_loader.py,test_transaction.py,installed-flake.lock,managed-packages.json} "$d/bootstrap-preflight/"
-          base64 -d "$p/V3.tar.gz.b64" > "$d/v3-protocol-preflight.tar.gz"
-          echo '43724e4275bf0c4440f38100e532511f343a3fd04d58a7d6ceff85ba0615f314  v3-protocol-preflight.tar.gz' | (cd "$d" && sha256sum -c -)
-          tar xzf "$d/v3-protocol-preflight.tar.gz" -C "$d/bootstrap-preflight" test_rc4.py test_gui.py test_hp_original.py test_cli_protocol.py original.nix repaired.nix
-          (cd "$d/bootstrap-preflight" && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_bootstrap test_loader test_transaction test_rc4 test_gui test_hp_original test_cli_protocol)
-          python3 -m py_compile "$h"/{run_bootstrap,bootstrap_fixture,verify_extract}.py
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
             system-features = nixos-test benchmark big-parallel kvm
             accept-flake-config = false
-      - name: Prepare disposable hosted runner only
+      - name: Exact systemd 262.2 disposable service test
         run: |
           set -euo pipefail
-          test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted && test -c /dev/kvm
+          test -c /dev/kvm
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends acl qemu-system-x86 qemu-utils xorriso python3-pil
+          sudo apt-get install -y --no-install-recommends acl
           if getent group nixbld >/dev/null; then sudo setfacl -m g:nixbld:rw /dev/kvm; fi
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-          free=$(df -B1 --output=avail /nix | tail -1 | tr -d ' ')
-          if (( free < 30*1024**3 )); then
-            for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
-              if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then sudo rm -rf -- "$path"; fi
-            done
-          fi
-          test "$(df -B1 --output=avail /nix | tail -1 | tr -d ' ')" -ge "$((30*1024**3))"
-          /usr/bin/python3 -c 'from PIL import Image'
-      - name: Evaluate and build bootable original installed image (not ISO)
-        run: |
-          set -euo pipefail
-          d="$RUNNER_TEMP/fixture"
-          nix-instantiate --parse "$d/eval-image.nix" >/dev/null
-          nix eval --impure --raw --file "$d/eval-image.nix" imageDrv | tee "$RUNNER_TEMP/disk-drv.txt"
-          test "$(nix eval --impure --raw --file "$d/eval-image.nix" pin)" = c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684
-          test "$(nix eval --impure --json --file "$d/eval-image.nix" channel)" = null
-          nix build --impure --dry-run --file "$d/eval-image.nix" image 2>&1 | tee "$RUNNER_TEMP/closure-estimate.txt"
-          if grep -Ei 'ayusos.*\.iso|iso-image\.drv|iso-kde\.drv|iso-xfce\.drv' "$RUNNER_TEMP/closure-estimate.txt"; then exit 1; fi
-          nix build --impure --no-link --print-out-paths --file "$d/eval-image.nix" image | tee "$RUNNER_TEMP/image-output.txt"
-          out=$(cat "$RUNNER_TEMP/image-output.txt")
-          mapfile -t disks < <(find "$out" -type f -name '*.qcow2')
-          test "${#disks[@]}" = 1
-          realpath "${disks[0]}" > "$RUNNER_TEMP/image-path.txt"
-          sha256sum "${disks[0]}" | tee "$RUNNER_TEMP/image-sha.txt"
-          xorriso -as mkisofs -V RC3LAB -R -J -o "$RUNNER_TEMP/tools.iso" "$d/tools"
-          sha256sum "$RUNNER_TEMP/tools.iso" | tee "$RUNNER_TEMP/tools-sha.txt"
-      - name: Exact native bootstrap decline, voluntary boot, cleanup guards and recovery
-        run: |
-          set -euo pipefail
-          PYTHONPATH="$PWD/harness/ci/rc4-channel-native" /usr/bin/python3 harness/ci/rc4-bootstrap-native/run_bootstrap.py --synthetic-bootstrap-consent AUTHORIZED_DISPOSABLE_BOOTSTRAP_ONLY --qa-dir "$PWD/harness/ci/rc4-qa" --image "$(cat "$RUNNER_TEMP/image-path.txt")" --image-sha "$(cut -d' ' -f1 "$RUNNER_TEMP/image-sha.txt")" --work "$RUNNER_TEMP/rc4vm" --tools-iso "$RUNNER_TEMP/tools.iso" --tools-sha "$(cut -d' ' -f1 "$RUNNER_TEMP/tools-sha.txt")" | tee "$RUNNER_TEMP/native-bootstrap.log"
-          grep -F NATIVE_EXACT_BOOTSTRAP_DECLINE_VOLUNTARY_BOOT_RECOVERY_PASS "$RUNNER_TEMP/native-bootstrap.log"
-      - name: Preserve bounded sanitized evidence (no disk or keys)
-        if: always()
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/bootstrap-evidence"
-          for f in disk-drv.txt image-sha.txt tools-sha.txt closure-estimate.txt native-bootstrap.log; do
-            if test -f "$RUNNER_TEMP/$f"; then sed 's/RC4-disposable-local-fixture-only/[SYNTHETIC-REDACTED]/g' "$RUNNER_TEMP/$f" > "$RUNNER_TEMP/bootstrap-evidence/$f"; fi
-          done
-          if test -d "$RUNNER_TEMP/rc4vm/evidence"; then
-            find "$RUNNER_TEMP/rc4vm/evidence" -maxdepth 1 -type f \( -name '*.log' -o -name '*.sha256' -o -name '*.txt' \) -print0 | while IFS= read -r -d '' f; do
-              sed 's/RC4-disposable-local-fixture-only/[SYNTHETIC-REDACTED]/g' "$f" > "$RUNNER_TEMP/bootstrap-evidence/$(basename "$f")"
-            done
-          fi
+          nix-instantiate --parse harness/ci/rc4-bootstrap-native/hold-diagnostic.nix >/dev/null
+          expr='let f=builtins.getFlake ("path:"+toString ./source); pkgs=f.inputs.nixpkgs.legacyPackages.x86_64-linux; in import ./harness/ci/rc4-bootstrap-native/hold-diagnostic.nix { inherit pkgs; }'
+          nix eval --impure --raw --expr "($expr).drvPath" | tee "$RUNNER_TEMP/hold-diagnostic-drv.txt"
+          nix build --impure --dry-run --expr "$expr" 2>&1 | tee "$RUNNER_TEMP/hold-diagnostic-closure.txt"
+          if grep -Ei 'ayusos.*\.iso|iso-image\.drv|iso-kde\.drv|iso-xfce\.drv|nixos-disk-image\.drv' "$RUNNER_TEMP/hold-diagnostic-closure.txt"; then exit 1; fi
+          nix build --impure --no-link -L --expr "$expr" 2>&1 | tee "$RUNNER_TEMP/hold-diagnostic.log"
+          grep -F NATIVE_SYSTEMD_262_2_TYPED_HOLD_DIAGNOSTIC_PASS "$RUNNER_TEMP/hold-diagnostic.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc4-native-bootstrap-v3-synthetic-evidence
-          path: ${{ runner.temp }}/bootstrap-evidence/
+          name: rc4-systemd-hold-diagnostic-evidence
+          path: ${{ runner.temp }}/hold-diagnostic*
           if-no-files-found: warn
           retention-days: 7
