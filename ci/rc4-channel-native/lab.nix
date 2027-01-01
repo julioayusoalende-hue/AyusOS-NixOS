@@ -19,7 +19,10 @@ let
       test "$(loginctl show-session "$XDG_SESSION_ID" -p Active --value)" = yes
       test "$(loginctl show-session "$XDG_SESSION_ID" -p Remote --value)" = no
       d="''${XDG_RUNTIME_DIR:?}/rc4-lab-desktop"
-      mkdir -m700 -p "$d"
+      umask 077
+      test ! -L "$d"
+      mkdir -p -- "$d"
+      test "$(stat -c '%u:%a' -- "$d")" = "$(id -u):700"
       printf '%s\n' "$XDG_SESSION_ID" > "$d/ready"
       while sleep 1; do
         if test -f "$d/request"; then
