@@ -1,7 +1,7 @@
-name: Installed RC4 V2 native backend transaction (SYNTHETIC EXPLICIT CONSENT LAB ONLY)
+name: Installed RC4 V3 native backend transaction (SYNTHETIC EXPLICIT CONSENT LAB ONLY)
 on:
   push:
-    branches: [ci/rc4-channel-native-v2-backend-proof]
+    branches: [ci/rc4-channel-native-v3-backend-proof]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted
           test -c /dev/kvm
-          test "$(git -C harness rev-parse HEAD^)" = c5cce28cc50b91eb017e2139a6fc18c625b3665e
+          test "$(git -C harness rev-parse HEAD^)" = af8514b4df14c17bd80dffa2a2bd9c06e87a560d
           if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-channel-native/|^\.github/workflows/build\.yml$'; then exit 1; fi
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
@@ -46,13 +46,16 @@ jobs:
           cp "$h"/eval-image.nix "$d/"
           cp "$h"/{guest_fixture,notification_probe,dialog_identity}.py "$d/tools/"
           cp harness/ci/rc4-qa/guest-tools/qa-agent.sh "$d/tools/"
-          base64 -d "$h/V2.tar.gz.b64" > "$d/tools/RC4-TESTING-channel-private-V2-UNSIGNED.tar.gz"
-          echo '6fb8a4431baf26be2cd01adf789f477a88380321c679b9588e74664affe780a9  RC4-TESTING-channel-private-V2-UNSIGNED.tar.gz' | (cd "$d/tools" && sha256sum -c -)
+          base64 -d "$h/V3.tar.gz.b64" > "$d/tools/RC4-TESTING-channel-private-V3-UNSIGNED.tar.gz"
+          echo '43724e4275bf0c4440f38100e532511f343a3fd04d58a7d6ceff85ba0615f314  RC4-TESTING-channel-private-V3-UNSIGNED.tar.gz' | (cd "$d/tools" && sha256sum -c -)
           python3 -m py_compile "$h"/{host_adapter,run_backend,guest_fixture,notification_probe,ocr_guard,test_ocr_guard,dialog_identity,test_dialog_identity}.py
           echo "5f85fc8ff86ded29d1dd3b88a7d298e2c51a552db37f780b8652ce64dee4c533  prior-notification.tsv" | (cd "$h" && sha256sum -c -)
           python3 "$h/test_ocr_guard.py"
           python3 "$h/test_dialog_identity.py"
-          tar -tzf "$d/tools/RC4-TESTING-channel-private-V2-UNSIGNED.tar.gz"
+          tar -tzf "$d/tools/RC4-TESTING-channel-private-V3-UNSIGNED.tar.gz"
+          mkdir -p "$d/v3-preflight"
+          tar -xzf "$d/tools/RC4-TESTING-channel-private-V3-UNSIGNED.tar.gz" -C "$d/v3-preflight"
+          (cd "$d/v3-preflight" && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_rc4 test_transaction test_gui test_hp_original test_cli_protocol)
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: |
@@ -117,7 +120,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc4-native-channel-v2-backend-evidence
+          name: rc4-native-channel-v3-backend-evidence
           path: ${{ runner.temp }}/channel-evidence/
           if-no-files-found: warn
           retention-days: 7
