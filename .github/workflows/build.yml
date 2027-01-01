@@ -1,22 +1,13 @@
-name: Exact RC4 universal network printing native lab (NOT RELEASE)
+name: Exact common module headless network printing test (NOT RELEASE)
 on:
   push:
-    branches: [ci/universal-printing-7f7dd6f]
+    branches: [ci/printing-headless-7f7dd6f]
 permissions:
   contents: read
-  actions: read
 jobs:
-  native:
+  native-iptables:
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - desktop: kde
-            artifact: 18319397141
-          - desktop: xfce
-            artifact: 18318729510
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,128 +19,68 @@ jobs:
           ref: 53ce7e0708052729b4689f26026750c5a652d9e9
           path: source
           persist-credentials: false
-      - name: Require immutable clean exact RC4 and test-only branch
+      - name: Verify exact original pin, candidate module and test-only branch
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git -C harness rev-parse HEAD^)" = 6987923fa6211a1d632242ade3300b56d3ea0925
+          test "$(git -C harness rev-parse HEAD^)" = 71b034f7706b3e5a31cc691a7029695cdd41a9ce
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
+          test "$(git -C source status --porcelain)" = ""
           test "$(cat source/config/testing-channel.json)" = null
-          test -z "$(git -C source status --porcelain)"
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/hp-native/(network\.sh|run\.py|tty_bridge\.py|test_tty_bridge\.py|guest-tools/hp-native/(discovery|service)\.sh)$|^\.github/workflows/build\.yml$'; then exit 1; fi
-          cd harness/ci/hp-native/guest-tools/hp-native
-          sha256sum --check CANDIDATE-SHA256SUMS
-          test "$(sha256sum hp_discovery_repair.py|cut -d' ' -f1)" = b470a45a3a3e498cb3498a3f9a5611943fbe0f71ea9765241f7873d8e25abd0c
-          test "$(sha256sum peripherals.nix|cut -d' ' -f1)" = f7d88151686dfaa78543a56fdf275d906746f7d4a4d70600fed124447059f433
-      - name: Preflight only ephemeral runner storage
-        run: |
-          set -euo pipefail
-          test "$GITHUB_ACTIONS" = true
-          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(jq -r '.nodes.nixpkgs.locked.rev' source/flake.lock)" = c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684
+          test "$(sha256sum harness/ci/hp-native/guest-tools/hp-native/peripherals.nix|cut -d' ' -f1)" = f7d88151686dfaa78543a56fdf275d906746f7d4a4d70600fed124447059f433
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/printing-headless\.nix$|^\.github/workflows/build\.yml$'; then exit 1; fi
+          test -c /dev/kvm
           df -h "$RUNNER_TEMP"
-          before=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
-          if (( before < 35 * 1024**3 )); then
-            for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
-              if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then
-                sudo rm -rf -- "$path"
-              fi
-            done
-          fi
-          after=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
-          printf 'RUNNER_AVAILABLE_BYTES_BEFORE=%s AFTER=%s\n' "$before" "$after"
-          test "$after" -ge "$((28 * 1024**3))"
-      - name: Install only ephemeral runner VM and OCR tools
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            system-features = nixos-test benchmark big-parallel kvm
+            accept-flake-config = false
+      - name: Enable KVM only in ephemeral hosted runner
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$GITHUB_ACTIONS" = true
           test -c /dev/kvm
-          sudo apt-get update
-          # Never publish Avahi on runner network. Simulator starts manually
-          # inside its own net and mount namespaces only.
-          sudo systemctl mask --runtime --now avahi-daemon.service avahi-daemon.socket || true
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr tesseract-ocr-spa python3-pil python3-opencv python3-numpy acl iproute2 avahi-daemon avahi-utils cups-ipp-utils python3-scapy dbus
-          if systemctl is-active --quiet avahi-daemon.service; then echo 'Host Avahi must stay inactive'; exit 1; fi
-          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          if ! command -v setfacl; then sudo apt-get update; sudo apt-get install -y --no-install-recommends acl; fi
+          if getent group nixbld >/dev/null; then sudo setfacl -m g:nixbld:rw /dev/kvm; fi
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-          /usr/bin/python3 harness/ci/rc4-qa/test_harness.py
-          (cd harness/ci/hp-native && /usr/bin/python3 -m unittest -v test_tty_bridge.py)
-      - name: Require actual isolated simulator before downloading ISO
+          # Never remove any files outside the disposable GitHub runner.
+          free=$(df -B1 --output=avail /nix | tail -1 | tr -d ' ')
+          if (( free < 12*1024**3 )); then
+            for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
+              if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then sudo rm -rf -- "$path"; fi
+            done
+          fi
+          test "$(df -B1 --output=avail /nix | tail -1 | tr -d ' ')" -ge "$((12*1024**3))"
+      - name: Evaluate isolated headless test derivation and inspect closure
         run: |
           set -euo pipefail
-          if systemctl is-active --quiet avahi-daemon.service; then echo 'Host Avahi must stay inactive'; exit 1; fi
-          bash harness/ci/hp-native/network.sh start
-          bash harness/ci/hp-native/network.sh verify
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 52937980335
-          artifact-ids: ${{ matrix.artifact }}
-          merge-multiple: true
-          path: candidate
-      - name: Verify the original saved ISO bytes and metadata, not a reconstruction
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DESKTOP: ${{ matrix.desktop }}
+          expr="let f = builtins.getFlake \"path:$PWD/source\"; pkgs = f.inputs.nixpkgs.legacyPackages.x86_64-linux; in import $PWD/harness/ci/printing-headless.nix { inherit pkgs; candidateModule = $PWD/harness/ci/hp-native/guest-tools/hp-native/peripherals.nix; }"
+          printf '%s\n' "$expr" >"$RUNNER_TEMP/test-expr"
+          nix-instantiate --parse harness/ci/printing-headless.nix >/dev/null
+          nix eval --impure --raw --expr "($expr).drvPath" | tee "$RUNNER_TEMP/test-drv"
+          grep -q 'vm-test-run-ayusos-network-printing-iptables.drv' "$RUNNER_TEMP/test-drv"
+          nix build --impure --dry-run --expr "$expr" 2>&1 | tee "$RUNNER_TEMP/closure-estimate.txt"
+          # No ISO derivation is requested; refuse one if closure unexpectedly contains it.
+          if grep -Ei 'ayusos.*\.iso|iso-image|iso-kde|iso-xfce' "$RUNNER_TEMP/closure-estimate.txt"; then exit 1; fi
+      - name: Native private VLAN printer and firewall test (no ISO, login, or real keys)
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52937980335" | jq -e '.head_sha=="26e89554840eea1ab3c4d635e918b1911d9e4bbf" and .status=="completed"'
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52937980335/jobs" | jq -e --arg name "native-iso ($DESKTOP)" '[.jobs[]|select(.name==$name and .conclusion=="success")]|length==1'
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52937931425" | jq -e '.head_sha=="53ce7e0708052729b4689f26026750c5a652d9e9" and .conclusion=="success"'
-          mapfile -t images < <(find candidate -type f -name "AyusOS-NixOS-RC4-DEVELOPMENT-$DESKTOP.iso")
-          test "${#images[@]}" -eq 1
-          iso=$(realpath "${images[0]}")
-          test "$(cat candidate/metadata/COMMIT)" = 53ce7e0708052729b4689f26026750c5a652d9e9
-          test "$(cat candidate/metadata/TREE)" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
-          expected=$(awk '{print $1}' candidate/metadata/SHA256SUMS)
-          case "$DESKTOP" in
-            kde) test "$expected" = d213c6aada34f6d93575d9a84cde1e5075f0308bb82e9772d11a0f93d51ac3a2; test "$(cat candidate/metadata/SIZE)" = 5353463808;;
-            xfce) test "$expected" = f988371e9196e26f4b4d8b3eba342aacc6519be70ed7fec197a47102c3a23dff; test "$(cat candidate/metadata/SIZE)" = 4538419200;;
-            *) exit 2;;
-          esac
-          test "$(sha256sum "$iso" | cut -d ' ' -f1)" = "$expected"
-          test "$(stat -c '%s' "$iso")" = "$(cat candidate/metadata/SIZE)"
-          cmp candidate/metadata/flake.lock source/flake.lock
-          cmp candidate/metadata/managed-packages.json source/config/managed-packages.json
-          printf 'ISO_PATH=%s\nEXPECTED_SHA=%s\n' "$iso" "$expected" >> "$GITHUB_ENV"
-          printf 'RC4_ORIGINAL_ISO_SHA256=%s BYTES=%s\n' "$expected" "$(cat candidate/metadata/SIZE)"
-      - name: Prepare read-only candidate tools (no keys)
-        run: |
-          set -euo pipefail
-          cp -a harness/ci/rc4-qa/guest-tools "$RUNNER_TEMP/hp-guest-tools"
-          cp -a harness/ci/hp-native/guest-tools/hp-native "$RUNNER_TEMP/hp-guest-tools/"
-          xorriso -as mkisofs -r -J -V RC3LAB -o "$RUNNER_TEMP/hp-tools.iso" "$RUNNER_TEMP/hp-guest-tools"
-          sha256sum "$RUNNER_TEMP/hp-tools.iso"
-      - name: Native install plus isolated IPP/Avahi packet tests and signed repair
-        env:
-          DESKTOP: ${{ matrix.desktop }}
-        run: |
-          set -euo pipefail
-          bash harness/ci/hp-native/network.sh verify
-          /usr/bin/python3 harness/ci/hp-native/run.py \
-            --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" --desktop "$DESKTOP" \
-            --tools-iso "$RUNNER_TEMP/hp-tools.iso" --work "$RUNNER_TEMP/hp-lab-${DESKTOP}" \
-            --report "$RUNNER_TEMP/hp-native-${DESKTOP}.json"
-      - name: Clean only uniquely created isolated simulator resources
-        if: always()
-        run: bash harness/ci/hp-native/network.sh cleanup
-      - name: Sanitize and hash evidence only; never upload VM disks or keys
-        if: always()
-        env:
-          DESKTOP: ${{ matrix.desktop }}
-        run: |
-          set -euo pipefail
-          if [ -f "$RUNNER_TEMP/hp-native-${DESKTOP}.json" ]; then
-            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/hp-lab-${DESKTOP}/evidence" "$RUNNER_TEMP/hp-native-${DESKTOP}.json"
-          else echo "No report: setup never reached VM"; fi
+          nix build --impure --print-build-logs --no-link --expr "$(cat "$RUNNER_TEMP/test-expr")" 2>&1 | tee "$RUNNER_TEMP/native-headless.log"
+          grep -F AYUSOS_MINIMAL_NATIVE_DISCOVERY_AND_PRINT_PASS "$RUNNER_TEMP/native-headless.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: universal-printing-7f7dd6f-${{ matrix.desktop }}-UNSIGNED-LAB
+          name: ayusos-printing-headless-7f7dd6f-UNSIGNED-LAB
           path: |
-            ${{ runner.temp }}/hp-lab-${{ matrix.desktop }}/evidence/
-            ${{ runner.temp }}/hp-native-${{ matrix.desktop }}.json
+            ${{ runner.temp }}/test-drv
+            ${{ runner.temp }}/closure-estimate.txt
+            ${{ runner.temp }}/native-headless.log
           if-no-files-found: warn
           retention-days: 7
