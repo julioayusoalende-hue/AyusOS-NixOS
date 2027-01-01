@@ -55,6 +55,7 @@ def main():
         shutil.copyfile(h/'brand-runtime.sh',gen/'guest-tools/brand-runtime.sh')
         shutil.copyfile(h/'network-guest.sh',gen/'guest-tools/network-guest.sh')
         shutil.copyfile(h/'power-test.sh',gen/'guest-tools/power-test.sh')
+        shutil.copyfile(h/'flatpak-runtime.py',gen/'guest-tools/flatpak-runtime.py')
     tools=out/'tools.iso'
     subprocess.run(['xorriso','-as','mkisofs','-r','-J','-V','RC3LAB','-o',str(tools),str(gen/'guest-tools')],check=True)
     sys.path.insert(0,str(gen))
@@ -118,12 +119,21 @@ def main():
                     detail=fn()
                     appchecks[name]={'status':'actual','detail':str(detail)[:500]}
                     (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
-                observe('offline_flatpaks',qa.offline_apps)
+                flatpak_spec=importlib.util.spec_from_file_location('flatpak_ui',h/'flatpak_ui.py')
+                flatpak_ui=importlib.util.module_from_spec(flatpak_spec);flatpak_spec.loader.exec_module(flatpak_ui)
+                observe('offline_flatpaks',lambda:flatpak_ui.offline_apps(qa))
                 observe('avatar_initial',qa.initial_avatar)
                 observe('avatar_native_selection',qa.avatar_selection)
                 if a.profile=='kde':
                     observe('panel_shortcuts',qa.panel)
-                    observe('animation_theme_runtime',qa.animations)
+                    # Independent animation runtime gate remains mandatory.
+                    # If VM cannot verify the effect, retain explicit status
+                    # and continue unrelated printing/signed transaction QA.
+                    kwin_spec=importlib.util.spec_from_file_location('kwin_runtime',h/'kwin_runtime.py')
+                    kwin=importlib.util.module_from_spec(kwin_spec);kwin_spec.loader.exec_module(kwin)
+                    appchecks['animation_theme_runtime']=kwin.observe(qa)
+                    (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
+                    print('NATIVE_KWIN_ANIMATION_GATE',appchecks['animation_theme_runtime']['status'],flush=True)
                 else:
                     observe('panel_shortcuts',lambda:qa.app('desktop','RC3_XFCE_NATIVE_PANEL_DEFAULTS_PASS'))
                 observe('original_wallpaper_and_theme',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} defaults',marker='NATIVE_BRANDING_DEFAULT_ACTIVE_ORIGINAL_PAIR_THEME_PASS'))
