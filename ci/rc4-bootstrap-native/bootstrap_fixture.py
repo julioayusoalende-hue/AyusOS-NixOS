@@ -5,7 +5,7 @@ from guest_fixture import guard
 TOOLS=Path('/mnt/guest');SRC=Path('/etc/nixos');LAB=Path('/root/ayusos-rc4-bootstrap-native-lab')
 ARCHIVE=TOOLS/'rc4-testing-bootstrap.tar.gz'
 PIN='f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c'
-LOADER_SHA='4a40ffb548ffd46dbf1dedd6a3495eeae29b80ed0250942d454b6088b73d97c8'
+LOADER_SHA='4a75aafa969a68984937ed0d0530232af208fe52e96aa02f64321539bd84ce6e'
 OLD='d3ebd25d3288a03da5664d2b2456e9d2fead889a1f4013c6bceeea33ebc51340'
 PROFILE='ayusos-profile.nix';MODULE='ayusos/rc4-testing-channel'
 JOURNAL=Path('/var/lib/ayusos/rc4-testing-bootstrap/transaction.json')
@@ -107,6 +107,19 @@ def preconfirm_feed_guard():
         assert not hit, 'External fetch attempted before confirmation'
         print('NATIVE_UNCONFIRMED_FEED_FETCH_TRIPWIRE_NOT_CALLED',action,flush=True)
     assert not tx.seen.exists() and not tx.record.exists()
+def typed_old_hold():
+    guard();assert hold_state() is not None
+    status=run('systemctl','show','ayusos-cleanup.service','--property=LoadState','--property=DropInPaths',capture_output=True,text=True).stdout
+    fields=dict(line.split('=',1) for line in status.splitlines())
+    assert fields['LoadState']=='loaded' and fields['DropInPaths'].split().count(str(HOLD))==1
+    raw=run('busctl','--json=short','get-property','org.freedesktop.systemd1','/org/freedesktop/systemd1/unit/ayusos_2dcleanup_2eservice','org.freedesktop.systemd1.Unit','Conditions',capture_output=True,text=True).stdout
+    assert 0<len(raw)<=8192
+    typed=json.loads(raw)
+    assert set(typed)=={'type','data'} and typed['type']=='a(sbbsi)' and isinstance(typed['data'],list) and len(typed['data'])==1
+    row=typed['data'][0]
+    assert isinstance(row,list) and len(row)==5 and row[0]=='ConditionPathExists' and row[1] is False and row[2] is True and row[3]==str(JOURNAL) and type(row[4]) is int and row[4] in (-1,0,1)
+    assert hold_state() is not None
+    print('NATIVE_OLD_HOLD_TYPED_ACTUAL_PASS',json.dumps(typed,sort_keys=True),flush=True)
 def cleanup_script_guard():
     guard();native_source();import channel_entry as E
     from channel_transaction import read_bootstrap_journal
@@ -128,5 +141,6 @@ if __name__=='__main__':
     elif phase=='invoke':invoke(*sys.argv[2:])
     elif phase=='compare':compare()
     elif phase=='preconfirm-feed-guard':preconfirm_feed_guard()
+    elif phase=='typed-old-hold':typed_old_hold()
     elif phase=='cleanup-script-guard':cleanup_script_guard()
     else:raise SystemExit('Unknown synthetic fixture phase')

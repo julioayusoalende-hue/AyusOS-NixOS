@@ -1,7 +1,7 @@
-name: Installed RC4 bootstrap V3 synthetic outer verification and recovery (LAB ONLY)
+name: Installed RC4 bootstrap V4 synthetic outer verification and recovery (LAB ONLY)
 on:
   push:
-    branches: [ci/rc4-bootstrap-native-v3-proof]
+    branches: [ci/rc4-bootstrap-native-v4-proof]
 permissions:
   contents: read
 jobs:
@@ -23,8 +23,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted && test -c /dev/kvm
-          test "$(git -C harness rev-parse HEAD^)" = 94cac550685a7cc76763d28549f2ae2b8aa93e10
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-bootstrap-native/bootstrap_fixture\.py$|^\.github/workflows/build\.yml$'; then exit 1; fi
+          test "$(git -C harness rev-parse HEAD^)" = c5cd47f2ff225d896afe5795455ecaa0167c0dd1
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-bootstrap-native/(bootstrap_fixture\.py|run_bootstrap\.py|inner-bootstrap\.tar\.gz\.b64|verify_extract\.py|test_bootstrap\.py)$|^\.github/workflows/build\.yml$'; then exit 1; fi
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(cat source/config/testing-channel.json)" = null
@@ -49,8 +49,8 @@ jobs:
           test "$(sha256sum "$d/fixture-root/etc/nixos/ayusos/config/managed-packages.json"|cut -d' ' -f1)" = 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570
           test "$(sha256sum "$d/fixture-root/etc/nixos/ayusos/modules/peripherals.nix"|cut -d' ' -f1)" = d3ebd25d3288a03da5664d2b2456e9d2fead889a1f4013c6bceeea33ebc51340
           (cd "$h" && sha256sum -c <<'HASHES'
-          4a40ffb548ffd46dbf1dedd6a3495eeae29b80ed0250942d454b6088b73d97c8  verify_extract.py
-          27f937461cd05f869d1ecb48876f515f49bebb5703d0b8b5683f57b5145ff069  test_bootstrap.py
+          4a75aafa969a68984937ed0d0530232af208fe52e96aa02f64321539bd84ce6e  verify_extract.py
+          95ae46fa4ecdd64b200d6f8dbc63c098ba69e489670393e57deaf5b4472f0a10  test_bootstrap.py
           5a8fa66ad2e03f1efaee0b6e01cf8dc659354f6a19b611a8e66c9db8d70e8c6e  test_loader.py
           caf941b582a19297b86f6bdf534176d519bae438ddfc345dc90b22264ce3ec96  test_transaction.py
           863aff7090f81e9739a71a6970c0cb76b401d4adfa42323f0f92df5541248d1c  installed-flake.lock
@@ -61,7 +61,7 @@ jobs:
           cp "$p"/guest_fixture.py "$d/tools/"
           cp harness/ci/rc4-qa/guest-tools/qa-agent.sh "$d/tools/"
           base64 -d "$h/inner-bootstrap.tar.gz.b64" > "$d/tools/rc4-testing-bootstrap.tar.gz"
-          echo 'b8ff1729a3fd5260e0fddacd4a5619f6b49430dacd71f376ed54ea640371214c  rc4-testing-bootstrap.tar.gz' | (cd "$d/tools" && sha256sum -c -)
+          echo 'f299baf1ed0b4a30f95df451494b12a3ab1dfdf7ac0630ae507fbff02c34252b  rc4-testing-bootstrap.tar.gz' | (cd "$d/tools" && sha256sum -c -)
           cp "$d/tools/rc4-testing-bootstrap.tar.gz" "$d/bootstrap-preflight/"
           tar xzf "$d/tools/rc4-testing-bootstrap.tar.gz" -C "$d/bootstrap-preflight"
           cp "$h"/{verify_extract.py,test_bootstrap.py,test_loader.py,test_transaction.py,installed-flake.lock,managed-packages.json} "$d/bootstrap-preflight/"
@@ -132,7 +132,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc4-native-bootstrap-v3-synthetic-evidence
+          name: rc4-native-bootstrap-v4-synthetic-evidence
           path: ${{ runner.temp }}/bootstrap-evidence/
           if-no-files-found: warn
           retention-days: 7

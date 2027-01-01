@@ -2,7 +2,7 @@
 import hashlib,io,os,re,stat,subprocess,sys,tarfile,tempfile
 from pathlib import Path
 KEY_SHA='f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c'
-ARCHIVE_SHA='b8ff1729a3fd5260e0fddacd4a5619f6b49430dacd71f376ed54ea640371214c'
+ARCHIVE_SHA='f299baf1ed0b4a30f95df451494b12a3ab1dfdf7ac0630ae507fbff02c34252b'
 NAMES={'bootstrap.py','bootstrap-manifest.json','channel_entry.py','channel_gui.py','channel_transaction.py','hp_discovery_repair.py','original-public.pem','rc4-testing-profile.nix','rc4_policy.py','update_system.py'}
 def sha(b):return hashlib.sha256(b).hexdigest()
 def bounded(path,limit):

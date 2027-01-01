@@ -12,8 +12,15 @@ class Boot(unittest.TestCase):
             return subprocess.CompletedProcess(args,0)
         if args[:2]==['systemctl','show']:
             self.commands.append(args)
-            out=f'LoadState=loaded\nDropInPaths={self.b.hold}\nConditions=ConditionPathExists=!/var/lib/ayusos/rc4-testing-bootstrap/transaction.json\n'
-            if self.failure=='hold':out='LoadState=loaded\nDropInPaths=\nConditions=\n'
+            self.assertEqual(args,['systemctl','show','ayusos-cleanup.service','--property=LoadState','--property=DropInPaths'])
+            out=f'LoadState=loaded\nDropInPaths={self.b.hold}\n'
+            if self.failure=='hold':out='LoadState=loaded\nDropInPaths=\n'
+            return subprocess.CompletedProcess(args,0,stdout=out)
+        if args[:2]==['busctl','--json=short']:
+            self.commands.append(args)
+            self.assertEqual(args,B.HOLD_BUS_COMMAND)
+            out=json.dumps({"type":"a(sbbsi)","data":[["ConditionPathExists",False,True,B.HOLD_JOURNAL,0]]})
+            if self.failure=='typed-hold':out='{"type":"a(sbbsi)","data":[]}'
             return subprocess.CompletedProcess(args,0,stdout=out)
         if args[:3]==['nix-env','--profile',self.profile] and args[-2]=='--set':
             self.commands.append(args);self.assertEqual(args[-1],str(self.old))
@@ -39,6 +46,7 @@ class Boot(unittest.TestCase):
         self.assertIn(b'# retained custom config',self.profile_file.read_bytes())
         self.assertTrue((self.source/B.MODULE_DIR/'channel_entry.py').is_file())
         self.assertTrue(self.b.owned_hold())
+        self.assertIn(B.HOLD_BUS_COMMAND,self.commands)
     def test_cancel(self):
         self.assertEqual(self.b.prepare(lambda:False),'cancelled')
         self.assertEqual(self.commands,[])
@@ -123,4 +131,29 @@ class Boot(unittest.TestCase):
         self.b.hold.unlink()
         with self.assertRaises(ValueError):self.b.recover()
         self.assertEqual(json.loads(self.b.record.read_bytes())['phase'],'committed')
+
+    def test_typed_hold_failure_restores_without_source_mutation(self):
+        self.failure='typed-hold'
+        with self.assertRaises(ValueError):self.b.prepare(lambda:True)
+        self.assertEqual(self.profile_file.read_bytes(),self.profile_raw)
+        self.assertEqual(self.module.read_bytes(),self.original)
+        self.assertEqual(self.profile.resolve(),self.old)
+        self.assertFalse((self.source/B.MODULE_DIR).exists())
+        self.assertEqual(json.loads(self.b.record.read_bytes())['phase'],'restored')
+        self.assertTrue(self.b.hold.exists())
+    def test_observed_typed_condition_all_tristates(self):
+        status=f'LoadState=loaded\nDropInPaths={self.b.hold}\n'
+        for tristate in (-1,0,1):
+            with self.subTest(tristate=tristate):
+                B.hold_confirmed(status,json.dumps({"type":"a(sbbsi)","data":[["ConditionPathExists",False,True,B.HOLD_JOURNAL,tristate]]}),self.b.hold)
+    def test_typed_condition_rejects_malformed_and_ambiguous(self):
+        status=f'LoadState=loaded\nDropInPaths={self.b.hold}\n'
+        row=["ConditionPathExists",False,True,B.HOLD_JOURNAL,0]
+        def doc(rows,typ='a(sbbsi)'):return json.dumps({"type":typ,"data":rows})
+        invalid=['', 'x'*8193, '{', '[]','{"type":"a(sbbsi)","type":"a(sbbsi)","data":[]}', doc([row],'s'),doc([]),doc([row,row]),doc([row,["ConditionPathExists",False,False,B.HOLD_JOURNAL,0]]),doc([row,["ConditionPathExists",True,True,"/other",0]]),doc([["ConditionPathExists",False,True,"/wrong",0]]),doc([["ConditionPathExists",False,False,B.HOLD_JOURNAL,0]]),doc([["ConditionPathExists",True,True,B.HOLD_JOURNAL,0]]),doc([["ConditionPathExists",0,True,B.HOLD_JOURNAL,0]]),doc([["ConditionPathExists",False,1,B.HOLD_JOURNAL,0]]),doc([["ConditionPathExists",False,True,B.HOLD_JOURNAL,False]]),doc([["ConditionPathExists",False,True,B.HOLD_JOURNAL,2]]),doc([["ConditionPathExists",False,True,B.HOLD_JOURNAL,0.0]]),doc([["ConditionPathExists",False,True,B.HOLD_JOURNAL]]),doc([["ConditionOther",False,True,B.HOLD_JOURNAL,0]]),doc([None]),doc({"row":row})]
+        for n,value in enumerate(invalid):
+            with self.subTest(n=n),self.assertRaises(ValueError):B.hold_confirmed(status,value,self.b.hold)
+        valid=doc([row])
+        for bad in ('', 'LoadState=masked\nDropInPaths='+str(self.b.hold), 'LoadState=loaded\nDropInPaths=/other', status+'LoadState=loaded\n',status+'Unexpected=1\n',f'LoadState=loaded\nDropInPaths={self.b.hold} {self.b.hold}\n'):
+            with self.subTest(status=bad),self.assertRaises(ValueError):B.hold_confirmed(bad,valid,self.b.hold)
 if __name__=='__main__':unittest.main(verbosity=2)

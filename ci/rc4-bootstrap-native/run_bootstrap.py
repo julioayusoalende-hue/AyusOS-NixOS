@@ -31,8 +31,9 @@ def main():
     def old_cleanup_hold():
         path='/run/systemd/system/ayusos-cleanup.service.d/99-ayusos-rc4-bootstrap-hold.conf'
         guest(f"test -f {path} && test ! -L {path} && test \"$(stat -c '%u:%a' {path})\" = 0:644 && grep -Fx 'ConditionPathExists=!/var/lib/ayusos/rc4-testing-bootstrap/transaction.json' {path}")
-        guest("systemctl show ayusos-cleanup.service -p LoadState -p DropInPaths -p Conditions --no-pager | tee /run/rc4-bootstrap-hold-properties && grep -Fx 'LoadState=loaded' /run/rc4-bootstrap-hold-properties && grep -F '"+path+"' /run/rc4-bootstrap-hold-properties && grep -F '/var/lib/ayusos/rc4-testing-bootstrap/transaction.json' /run/rc4-bootstrap-hold-properties")
-        guest("systemctl start ayusos-cleanup.service && systemctl show ayusos-cleanup.service -p ConditionResult --no-pager | grep -Fx 'ConditionResult=no'")
+        guest(entry+' typed-old-hold',marker='NATIVE_OLD_HOLD_TYPED_ACTUAL_PASS')
+        sentinel=gc_sentinel()
+        guest("systemctl start ayusos-cleanup.service && systemctl show ayusos-cleanup.service -p ConditionResult --no-pager | grep -Fx 'ConditionResult=no' && test -f "+shlex.quote(sentinel))
         print('NATIVE_BOOTSTRAP_ORIGINAL_RUNTIME_DROPIN_EFFECTIVE_SKIP_PASS',flush=True)
     def gc_sentinel():
         # Synthetic unrooted store file, never touch host or real user files.
