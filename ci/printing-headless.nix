@@ -21,7 +21,7 @@ pkgs.testers.runNixOSTest {
       services.avahi = {
         enable = true;
         openFirewall = true; # Simulator only; exact client is not overridden
-        settings.publish = { disable-publishing = false; publish-addresses = true; };
+        settings.publish = { disable-publishing = false; disable-user-service-publishing = false; publish-addresses = true; };
       };
       environment.systemPackages = [ pkgs.cups pkgs.avahi pkgs.iproute2 pkgs.curl pkgs.python3 ];
     };
@@ -29,6 +29,7 @@ pkgs.testers.runNixOSTest {
   testScript = ''
     import re
     import shlex
+    from urllib.parse import parse_qs, urlsplit
     import time
 
     start_all()
@@ -81,7 +82,7 @@ pkgs.testers.runNixOSTest {
     txt = ["rp=ipp/print", "pdl=" + ",".join(formats), "UUID=" + uuid_match.group(1), "ty=" + model_match.group(1).strip(), "txtvers=1", "qtotal=1"]
     # No _ipps/TLS claim: simulator lacks trusted TLS server credentials.
     printer.succeed("systemd-run --unit ipp-advertiser --property=Type=simple avahi-publish-service --subtype=_print._sub._ipp._tcp AyusOSGenericIPP _ipp._tcp 8631 " + shlex.join(txt))
-    printer.wait_until_succeeds("timeout 20 avahi-browse -rtp _ipp._tcp >/tmp/server-discovery; grep -E '^=.*;IPv4;AyusOSGenericIPP;_ipp._tcp;local;printer.local;[^;]+;8631;.*rp=ipp/print' /tmp/server-discovery; grep -E '^=.*;IPv6;AyusOSGenericIPP;_ipp._tcp;local;printer.local;[^;]+;8631;.*rp=ipp/print' /tmp/server-discovery", timeout=60)
+    printer.wait_until_succeeds("timeout 20 avahi-browse -rtp _ipp._tcp >/tmp/server-discovery && grep -E '^=.*;IPv4;AyusOSGenericIPP;_ipp._tcp;local;printer.local;[^;]+;8631;.*rp=ipp/print' /tmp/server-discovery && grep -E '^=.*;IPv6;AyusOSGenericIPP;_ipp._tcp;local;printer.local;[^;]+;8631;.*rp=ipp/print' /tmp/server-discovery", timeout=60)
     printer.fail("grep -F AyusOSGenericManual /tmp/server-discovery")
     printer.succeed("systemctl is-active --quiet advertised-printer && systemctl is-active --quiet manual-printer && systemctl is-active --quiet ipp-advertiser")
     print("SIMULATOR_IPP_DUALSTACK_AND_EXPLICIT_AVAHI_ADVERTISEMENT_HEALTHY")
@@ -95,7 +96,7 @@ pkgs.testers.runNixOSTest {
     manual = f"ipp://{address}:8632/ipp/print"
     client.succeed(f"lpadmin -p lab-existing -E -v {manual} -m everywhere -o printer-is-shared=false; lpadmin -d lab-existing")
     with subtest("DNS-SD, IPv4/IPv6 NSS, and absent manual advertisement"):
-        client.wait_until_succeeds("timeout 20 avahi-browse -rtp _ipp._tcp >/tmp/discovery; grep -E '^=.*;IPv4;AyusOSGenericIPP;' /tmp/discovery; grep -E '^=.*;IPv6;AyusOSGenericIPP;' /tmp/discovery", timeout=90)
+        client.wait_until_succeeds("timeout 20 avahi-browse -rtp _ipp._tcp >/tmp/discovery && grep -E '^=.*;IPv4;AyusOSGenericIPP;' /tmp/discovery && grep -E '^=.*;IPv6;AyusOSGenericIPP;' /tmp/discovery", timeout=90)
         client.fail("grep -F AyusOSGenericManual /tmp/discovery")
         client.succeed("getent ahostsv4 printer.local | grep -F " + address)
         client.succeed("getent ahostsv6 printer.local | grep -F " + ip6)
@@ -106,7 +107,20 @@ pkgs.testers.runNixOSTest {
         # without an explicit trust fixture, and never disable verification.
         print(client.execute("timeout 20 avahi-browse -rtp _ipps._tcp")[1])
     with subtest("Explicit standard and manual driverless printer jobs"):
-        client.succeed("lpadmin -p lab-discovered -E -v ipp://printer.local:8631/ipp/print -m everywhere -o printer-is-shared=false")
+        # Use the actual CUPS backend discovery URI, not a constructed IPP
+        # address. Exact advertised service and UUID must both match.
+        discovered = []
+        for line in client.succeed("cat /tmp/lpinfo").splitlines():
+            parts = line.split(maxsplit=1)
+            if len(parts) != 2 or parts[0] != "network":
+                continue
+            uri = urlsplit(parts[1])
+            if (uri.scheme == "dnssd" and uri.netloc.rstrip(".").casefold() == "ayusosgenericipp._ipp._tcp.local"
+                and uri.path == "/" and parse_qs(uri.query).get("uuid") == [uuid_match.group(1)]):
+                discovered.append(parts[1])
+        assert len(discovered) == 1, discovered
+        print("ACTUAL_DISCOVERED_CUPS_URI", discovered[0])
+        client.succeed("lpadmin -p lab-discovered -E -v " + shlex.quote(discovered[0]) + " -m everywhere -o printer-is-shared=false")
         client.succeed(f"lpadmin -p lab-manual -E -v {manual} -m everywhere -o printer-is-shared=false")
         for queue in ["lab-discovered", "lab-manual"]:
             client.succeed(f"printf 'AyusOS test print {queue}\\n' > /tmp/test-page.txt; lp -d {queue} -t {queue}-confirmed /tmp/test-page.txt")
