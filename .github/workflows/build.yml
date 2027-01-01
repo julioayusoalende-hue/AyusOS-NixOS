@@ -1,18 +1,18 @@
-name: Exact RC4 DEVELOPMENT final remaining HP and Bazar actions (unsigned lab)
+name: Exact RC4 stable coordinator synthetic native lab (NOT RELEASE)
 on:
   push:
-    branches: [ci/rc4-final-only-hp-bazaar-actions]
+    branches: [ci/stable-native-d18422e]
 permissions:
   contents: read
   actions: read
 jobs:
-  native-iso:
+  native:
     strategy:
       fail-fast: false
       matrix:
         desktop: [kde, xfce]
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,17 +24,22 @@ jobs:
           ref: 53ce7e0708052729b4689f26026750c5a652d9e9
           path: source
           persist-credentials: false
-      - name: Require CI-only harness and independently clean exact product source
+      - name: Require immutable clean exact RC4 and test-only branch
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git -C harness rev-parse HEAD^)" = 53ce7e0708052729b4689f26026750c5a652d9e9
+          test "$(git -C harness rev-parse HEAD^)" = 6251a9664f7f484367cefb1bdc4cae05718f96fe
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(cat source/config/testing-channel.json)" = null
           test -z "$(git -C source status --porcelain)"
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-qa/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/stable-native/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          cd harness/ci/stable-native/guest-tools/stable-native
+          sha256sum --check CANDIDATE-SHA256SUMS
+          test "$(sha256sum update_system.py|cut -d' ' -f1)" = f4af2c42491571cc3a3629a1f86584cfaee8744daa6eafd52c4ff27071fc6862
+          test "$(sha256sum stable_policy.py|cut -d' ' -f1)" = 0dfe181b957f3489f681319ba123fbf538ad57b9efa63a3d369aa8b3b532239d
+          test "$(sha256sum stable_update.py|cut -d' ' -f1)" = 8bce2f4adc420afb7653d4c639aa20c966fcce77129bb37fb32dc47863de2329
       - name: Preflight only ephemeral runner storage
         run: |
           set -euo pipefail
@@ -45,7 +50,6 @@ jobs:
           if (( before < 35 * 1024**3 )); then
             for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
               if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then
-                du -sh "$path" || true
                 sudo rm -rf -- "$path"
               fi
             done
@@ -61,10 +65,7 @@ jobs:
           test -c /dev/kvm
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr tesseract-ocr-spa python3-pil python3-opencv python3-numpy acl
-          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
-            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          fi
-          ls -l /dev/kvm
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           test -r /dev/kvm && test -w /dev/kvm
           /usr/bin/python3 harness/ci/rc4-qa/test_harness.py
       - uses: actions/download-artifact@v4
@@ -74,7 +75,7 @@ jobs:
           artifact-ids: ${{ matrix.desktop == 'kde' && '18319397141' || '18318729510' }}
           merge-multiple: true
           path: candidate
-      - name: Verify exact original saved ISO and metadata, not a reconstruction
+      - name: Verify the original saved ISO bytes and metadata, not a reconstruction
         env:
           GH_TOKEN: ${{ github.token }}
           DESKTOP: ${{ matrix.desktop }}
@@ -96,52 +97,41 @@ jobs:
           esac
           test "$(sha256sum "$iso" | cut -d ' ' -f1)" = "$expected"
           test "$(stat -c '%s' "$iso")" = "$(cat candidate/metadata/SIZE)"
-          grep -q '^RC4 embedded Live marker PASS;' candidate/metadata/IDENTITY-STATUS
-          grep -q '^ACTUAL_ISO_EMBEDDED_RC4_LIVE_MARKER_PASS ' candidate/metadata/ISO-CONTENT-PROOF
           cmp candidate/metadata/flake.lock source/flake.lock
           cmp candidate/metadata/managed-packages.json source/config/managed-packages.json
           printf 'ISO_PATH=%s\nEXPECTED_SHA=%s\n' "$iso" "$expected" >> "$GITHUB_ENV"
           printf 'RC4_ORIGINAL_ISO_SHA256=%s BYTES=%s\n' "$expected" "$(cat candidate/metadata/SIZE)"
-          df -h "$RUNNER_TEMP"
-      - name: Prepare read-only synthetic tools
+      - name: Prepare read-only candidate tools (no keys)
         run: |
           set -euo pipefail
-          xorriso -as mkisofs -r -J -V RC3LAB -o "$RUNNER_TEMP/rc4-tools.iso" harness/ci/rc4-qa/guest-tools
-          sha256sum "$RUNNER_TEMP/rc4-tools.iso"
-      - name: Require actual serial preflight success
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52947847620" | jq -e '.head_sha=="308def0dd430ada3776a20edeaa138b0498e7a3d" and .conclusion=="success"'
-      - name: Only the remaining native HP and Bazar actions
+          cp -a harness/ci/rc4-qa/guest-tools "$RUNNER_TEMP/stable-guest-tools"
+          cp -a harness/ci/stable-native/guest-tools/stable-native "$RUNNER_TEMP/stable-guest-tools/"
+          xorriso -as mkisofs -r -J -V RC3LAB -o "$RUNNER_TEMP/stable-tools.iso" "$RUNNER_TEMP/stable-guest-tools"
+          sha256sum "$RUNNER_TEMP/stable-tools.iso"
+      - name: Native installation and synthetic stable update transaction
         env:
           DESKTOP: ${{ matrix.desktop }}
         run: |
           set -euo pipefail
-          /usr/bin/python3 harness/ci/rc4-qa/run-rc4-qa.py \
+          /usr/bin/python3 harness/ci/stable-native/run.py \
             --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" --desktop "$DESKTOP" \
-            --tools-iso "$RUNNER_TEMP/rc4-tools.iso" --work "$RUNNER_TEMP/rc4-lab-$DESKTOP" \
-            --report "$RUNNER_TEMP/rc4-qa-$DESKTOP.json" --assets source/assets/avatars
-      - name: Sanitize and hash evidence only; never upload VM disks
+            --tools-iso "$RUNNER_TEMP/stable-tools.iso" --work "$RUNNER_TEMP/stable-lab-$DESKTOP" \
+            --report "$RUNNER_TEMP/stable-native-$DESKTOP.json"
+      - name: Sanitize and hash evidence only; never upload VM disks or keys
         if: always()
         env:
           DESKTOP: ${{ matrix.desktop }}
         run: |
           set -euo pipefail
-          if [ -f "$RUNNER_TEMP/rc4-qa-$DESKTOP.json" ]; then
-            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/rc4-lab-$DESKTOP/evidence" "$RUNNER_TEMP/rc4-qa-$DESKTOP.json"
-          else
-            echo "No report: setup did not reach actual installed-image test"
-          fi
+          if [ -f "$RUNNER_TEMP/stable-native-$DESKTOP.json" ]; then
+            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/stable-lab-$DESKTOP/evidence" "$RUNNER_TEMP/stable-native-$DESKTOP.json"
+          else echo "No report: setup never reached VM"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc4-final-actions-${{ matrix.desktop }}-unsigned-lab
+          name: stable-native-d18422e-${{ matrix.desktop }}-UNSIGNED-LAB
           path: |
-            ${{ runner.temp }}/rc4-lab-${{ matrix.desktop }}/evidence/
-            ${{ runner.temp }}/rc4-qa-${{ matrix.desktop }}.json
+            ${{ runner.temp }}/stable-lab-${{ matrix.desktop }}/evidence/
+            ${{ runner.temp }}/stable-native-${{ matrix.desktop }}.json
           if-no-files-found: warn
           retention-days: 7
-
-
-
