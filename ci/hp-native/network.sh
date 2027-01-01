@@ -3,7 +3,7 @@
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
-command="${1:?start|stop-simulator|cleanup}"
+command="${1:?start|verify|stop-simulator|cleanup}"
 BR=hp-lab-br
 TAP=hp-lab-tap
 NS=hp-lab-sim
@@ -61,40 +61,109 @@ publish-domain=no
 [reflector]
 enable-reflector=no
 CONF
+   # Local files only; no external resolver is configured. The bind mounts
+   # below occur inside private namespaces, never modify host /etc.
+   cat > "$WORK/hosts" <<'HOSTS'
+127.0.0.1 localhost
+::1 localhost ip6-localhost
+192.0.2.1 hp-lab-printer.local hp-lab-printer
+fd42:aa:2027::1 hp-lab-printer.local hp-lab-printer
+HOSTS
+   cat > "$WORK/resolv.conf" <<'RESOLV'
+nameserver 127.0.0.1
+options attempts:1 timeout:1
+RESOLV
    cat > "$WORK/simulator.sh" <<'SIM'
 #!/bin/bash
 set -euo pipefail
 work="$1"
+# Resolve any Ubuntu /etc/resolv.conf symlink BEFORE hiding host /run.
+resolv_target=$(readlink -m /etc/resolv.conf)
 mount -t tmpfs -o mode=755 tmpfs /run
 mkdir -p /run/dbus /run/avahi-daemon "$work/spool"
+case "$resolv_target" in
+ /run/*) mkdir -p "$(dirname "$resolv_target")"; cp "$work/resolv.conf" "$resolv_target";;
+ *) test -f "$resolv_target"; mount --bind "$work/resolv.conf" "$resolv_target";;
+esac
+mount --bind "$work/hosts" /etc/hosts
+cmp "$work/hosts" /etc/hosts
+cmp "$work/resolv.conf" /etc/resolv.conf
+hostname hp-lab-printer
+test -z "$(ip route show default)"
+test -z "$(ip -6 route show default)"
+test "$(ip -o link show | wc -l)" -eq 2
+getent ahostsv4 hp-lab-printer.local | grep -F 192.0.2.1
+getent ahostsv6 hp-lab-printer.local | grep -F fd42:aa:2027::1
+echo "HP_SIM_PRIVATE_HOSTS_RESOLV_DUALSTACK_NO_DEFAULT"
 dbus-daemon --system --fork
+test -S /run/dbus/system_bus_socket
+dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames >/dev/null
+echo "HP_SIM_PRIVATE_DBUS_PASS"
 avahi-daemon --no-drop-root --no-chroot --no-rlimits -f "$work/avahi.conf" >"$work/avahi.log" 2>&1 &
 avpid=$!
 for i in $(seq 1 40); do test -S /run/avahi-daemon/socket && break; kill -0 "$avpid"; sleep 1; done
 test -S /run/avahi-daemon/socket
-ippeveprinter -d "$work/spool" -p 8631 -n hp-lab-printer.local -k 'AyusOS-Lab-IPP' > "$work/ipp.log" 2>&1 &
-ippid=$!
-for i in $(seq 1 40); do
-  kill -0 "$ippid"
-  if avahi-browse -rtp _ipp._tcp | grep -F 'AyusOS-Lab-IPP' >"$work/simulator-discovery.txt"; then
-    touch "$work/READY"; break
+# CUPS -n is a bind hostname passed to httpAddrGetList. Do NOT pass it:
+# default obtains Avahi hostname and binds AF_INET/AF_INET6 in THIS isolated
+# two-interface namespace. Both addresses were verified above; no uplink.
+avahi_ready=0
+for i in $(seq 1 10); do
+  if timeout 5 avahi-resolve-host-name -4 hp-lab-printer.local | grep -F 192.0.2.1 &&
+     timeout 5 avahi-resolve-host-name -6 hp-lab-printer.local | grep -Ei 'fd42:aa:2027::1|fe80:'; then
+    echo "HP_SIM_AVAHI_READY"; avahi_ready=1; break
   fi
   sleep 1
 done
-test -e "$work/READY"
+test "$avahi_ready" -eq 1
+ippeveprinter -d "$work/spool" -p 8631 -k 'AyusOS-Lab-IPP' > "$work/ipp.log" 2>&1 &
+ippid=$!
+for i in $(seq 1 30); do
+  if ! kill -0 "$ippid"; then cat "$work/ipp.log"; exit 1; fi
+  if timeout 8 avahi-browse -rtp _ipp._tcp >"$work/simulator-discovery.txt" &&
+     grep -E '^=.*;IPv4;AyusOS-Lab-IPP;' "$work/simulator-discovery.txt" &&
+     grep -E '^=.*;IPv6;AyusOS-Lab-IPP;' "$work/simulator-discovery.txt"; then
+    break
+  fi
+  sleep 1
+done
+grep -E '^=.*;IPv4;AyusOS-Lab-IPP;' "$work/simulator-discovery.txt"
+grep -E '^=.*;IPv6;AyusOS-Lab-IPP;' "$work/simulator-discovery.txt"
+ss -H -4 -ltn 'sport = :8631' | grep -E ':8631([[:space:]]|$)'
+ss -H -6 -ltn 'sport = :8631' | grep -E ':8631([[:space:]]|$)'
+ipptest=/usr/share/cups/ipptool/get-printer-attributes.test
+test -f "$ipptest"
+timeout 20 ipptool -tv ipp://192.0.2.1:8631/ipp/print "$ipptest" >"$work/preflight-ipp4.txt"
+timeout 20 ipptool -tv 'ipp://[fd42:aa:2027::1]:8631/ipp/print' "$ipptest" >"$work/preflight-ipp6.txt"
+echo "HP_SIM_ACTUAL_LISTEN_IPP_QUERY_AND_DNSSD_DUALSTACK_PASS"
+touch "$work/READY"
 wait "$ippid"
 SIM
-   sudo ip netns exec "$NS" unshare --mount --propagation private bash "$WORK/simulator.sh" "$WORK" >"$WORK/simulator.log" 2>&1 &
+   nohup sudo ip netns exec "$NS" unshare --mount --uts --propagation private bash "$WORK/simulator.sh" "$WORK" </dev/null >"$WORK/simulator.log" 2>&1 &
    process=$!
    printf '%s\n' "$process" >"$WORK/pid"
-   for i in $(seq 1 60); do
-      if [ -f "$WORK/READY" ]; then echo "HP_SIMULATOR_READY_ISOLATED"; exit 0; fi
+   for i in $(seq 1 240); do
+      if [ -f "$WORK/READY" ]; then
+        cat "$WORK/simulator.log"
+        echo "HP_SIMULATOR_READY_ISOLATED"
+        exit 0
+      fi
       if ! kill -0 "$process" 2>/dev/null; then break; fi
       sleep 2
    done
    cat "$WORK/"*.log || true
    echo "Simulator could not advertise in isolated namespace" >&2
    exit 1
+   ;;
+ verify)
+   # Between CI steps: never restart. If runner killed background jobs, stop.
+   test -f "$WORK/READY"
+   grep -F 'HP_SIM_ACTUAL_LISTEN_IPP_QUERY_AND_DNSSD_DUALSTACK_PASS' "$WORK/simulator.log"
+   test -n "$(sudo ip netns pids "$NS")"
+   sudo ip netns exec "$NS" ss -H -4 -ltn 'sport = :8631' | grep -E ':8631([[:space:]]|$)'
+   sudo ip netns exec "$NS" ss -H -6 -ltn 'sport = :8631' | grep -E ':8631([[:space:]]|$)'
+   test -z "$(sudo ip netns exec "$NS" ip route show default)"
+   test -z "$(sudo ip netns exec "$NS" ip -6 route show default)"
+   echo "HP_SIM_PERSISTED_VERIFIED_BEFORE_VM"
    ;;
  stop-simulator)
    # Kill ONLY processes in the dedicated, newly created namespace. Keep

@@ -1,7 +1,7 @@
 name: Exact RC4 KDE signed HP repair native isolated simulator lab (NOT RELEASE)
 on:
   push:
-    branches: [ci/hp-native-7f7dd6f]
+    branches: [ci/hp-native-7f7dd6f-simfix]
 permissions:
   contents: read
   actions: read
@@ -25,12 +25,12 @@ jobs:
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git -C harness rev-parse HEAD^)" = 6251a9664f7f484367cefb1bdc4cae05718f96fe
+          test "$(git -C harness rev-parse HEAD^)" = acb0cef63c04bffc0410da4519a1d181f11ccae4
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(cat source/config/testing-channel.json)" = null
           test -z "$(git -C source status --porcelain)"
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/hp-native/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/hp-native/network\.sh$|^\.github/workflows/build\.yml$'; then exit 1; fi
           cd harness/ci/hp-native/guest-tools/hp-native
           sha256sum --check CANDIDATE-SHA256SUMS
           test "$(sha256sum hp_discovery_repair.py|cut -d' ' -f1)" = b470a45a3a3e498cb3498a3f9a5611943fbe0f71ea9765241f7873d8e25abd0c
@@ -67,6 +67,12 @@ jobs:
           if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           test -r /dev/kvm && test -w /dev/kvm
           /usr/bin/python3 harness/ci/rc4-qa/test_harness.py
+      - name: Require actual isolated simulator before downloading ISO
+        run: |
+          set -euo pipefail
+          if systemctl is-active --quiet avahi-daemon.service; then echo 'Host Avahi must stay inactive'; exit 1; fi
+          bash harness/ci/hp-native/network.sh start
+          bash harness/ci/hp-native/network.sh verify
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -112,12 +118,14 @@ jobs:
           DESKTOP: kde
         run: |
           set -euo pipefail
-          trap 'bash harness/ci/hp-native/network.sh cleanup' EXIT
-          bash harness/ci/hp-native/network.sh start
+          bash harness/ci/hp-native/network.sh verify
           /usr/bin/python3 harness/ci/hp-native/run.py \
             --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" \
             --tools-iso "$RUNNER_TEMP/hp-tools.iso" --work "$RUNNER_TEMP/hp-lab-kde" \
             --report "$RUNNER_TEMP/hp-native-kde.json"
+      - name: Clean only uniquely created isolated simulator resources
+        if: always()
+        run: bash harness/ci/hp-native/network.sh cleanup
       - name: Sanitize and hash evidence only; never upload VM disks or keys
         if: always()
         env:
@@ -130,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hp-native-7f7dd6f-kde-UNSIGNED-LAB
+          name: hp-native-7f7dd6f-simfix-kde-UNSIGNED-LAB
           path: |
             ${{ runner.temp }}/hp-lab-kde/evidence/
             ${{ runner.temp }}/hp-native-kde.json
