@@ -23,8 +23,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted && test -c /dev/kvm
-          test "$(git -C harness rev-parse HEAD^)" = c5cd47f2ff225d896afe5795455ecaa0167c0dd1
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-bootstrap-native/(bootstrap_fixture\.py|run_bootstrap\.py|inner-bootstrap\.tar\.gz\.b64|verify_extract\.py|test_bootstrap\.py)$|^\.github/workflows/build\.yml$'; then exit 1; fi
+          test "$(git -C harness rev-parse HEAD^)" = c738ba4935cc573bba29ad7e3d5e62b368c2edff
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-bootstrap-native/inner-bootstrap\.tar\.gz\.b64$|^\.github/workflows/build\.yml$'; then exit 1; fi
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(cat source/config/testing-channel.json)" = null
