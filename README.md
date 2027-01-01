@@ -1,5 +1,7 @@
 # AyusOS · NixOS
 
+<a href="https://sourceforge.net/projects/ayusos-linux/"><img align="right" width="125" src="https://b.sf-syn.com/badge_img/4175748/oss-users-love-us-white" alt="SourceForge · Users Love Us · AyusOS Linux"></a>
+
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
