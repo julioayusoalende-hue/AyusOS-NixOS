@@ -69,7 +69,28 @@ PYHP
     text=one(text,'for _ in {1..30}; do pgrep -u "$user" -f hp-toolbox >/dev/null && break; sleep 1; done','for _ in {1..30}; do hp_owned_toolbox && break; sleep 1; done')
     text=one(text,'  pgrep -u "$user" -f hp-toolbox >/dev/null\n  echo RC4_HP_NATIVE_ENTRY_OPEN_PASS','  hp_owned_toolbox\n  echo RC4_HP_NATIVE_ENTRY_OPEN_PASS')
     text=one(text,'hplip-running)\n  pgrep -u "$user" -f hp-toolbox >/dev/null','hplip-running)\n  hp_owned_toolbox')
+    # The generic launch command may not be exposed in KDE's PATH.
+    # Resolve exact gio from the running, immutable closure; run as user.
+    text=one(text,'  as_user gio launch "${entries[0]}"',r"""  gio_entry=""
+  while read -r store; do
+    case "$store" in /nix/store/*-glib-[0-9]*-bin|/nix/store/*-glib-[0-9]*) ;; *) continue;; esac
+    if test -x "$store/bin/gio" && as_user test -x "$store/bin/gio"; then gio_entry="$store/bin/gio"; break; fi
+  done < <(nix-store -qR /run/current-system)
+  test -n "$gio_entry" || { echo NATIVE_HP_GIO_UNAVAILABLE; exit 4; }
+  echo "NATIVE_HP_GIO_EXECUTABLE $gio_entry"
+  as_user "$gio_entry" launch "${entries[0]}" """.rstrip())
     return text
+
+def bazaar_catalog(text):
+    old="        self.lab.wait_text(r'buscar aplicaciones|search applications|explorar categorias|explore categories',tag='bazaar-catalog-loaded',timeout=180)"
+    new="""        deadline=time.monotonic()+180
+        while time.monotonic()<deadline:
+            catalog=norm(self.lab.fulltext('bazaar-catalog-loaded'))
+            groups=(r'\\b(explorar|explore)\\b',r'\\b(biblioteca|library)\\b',r'\\b(buscar|search)\\b',r'\\b(tendencia|tendencias|trending|novedades|new releases|actualizad[oa]s?|updated)\\b')
+            if all(re.search(group,catalog) for group in groups):break
+            time.sleep(3)
+        else:raise RuntimeError('Actual Bazaar catalog control/content not observed')"""
+    return one(text,old,new)
 
 def hp_ui(text):
     return one(text,"self.lab.wait_text(r'hp device manager|hp device|no installed|no hp devices|setup device|gestor de dispositivos|dispositivos hp',tag='hp-native-window',timeout=100)",
@@ -97,7 +118,7 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
         if name=='rc3_vm.py':raw=transform(raw.decode()).encode()
         elif name=='run-rc4-qa.py':
             raw=raw.replace(b'53ce7e0708052729b4689f26026750c5a652d9e9',source_commit.encode()).replace(b'4d89607e50c7f4b23a685efd40ad3bdf6ce8e420',b'ec861e110633bdf9319ceb9c25671a51bd6a061e')
-            raw=hp_ui(raw.decode()).encode()
+            raw=bazaar_catalog(hp_ui(raw.decode())).encode()
         elif name in ('guest-tools/apps/rc3_apps.sh','guest-tools/rc4-targeted.sh'):
             raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')
             if name.endswith('rc3_apps.sh'):
@@ -107,3 +128,4 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
         # Don't run old guest-validate.sh (RC4's absent channel requirement).
         out.write_bytes(raw)
 if __name__=='__main__':main(*sys.argv[1:])
+

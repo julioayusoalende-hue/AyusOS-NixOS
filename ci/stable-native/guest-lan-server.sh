@@ -5,7 +5,31 @@ w="$1"
 test "$(id -u)" = 0; test -z "$(ip route show default)"; test -z "$(ip -6 route show default)"
 test "$(ip -o link show | wc -l)" = 2
 rt=$(readlink -m /etc/resolv.conf)
+# /run is about to be private: resolve all command search paths now.
+system=$(readlink -f /run/current-system)
+case "$system" in /nix/store/*-nixos-system-*) ;; *) exit 2;; esac
+closure=$(nix-store -qR "$system")
+safe_path=""
+IFS=: read -r -a dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  test -n "$d" || continue
+  resolved=$(readlink -f "$d") || continue
+  case "$resolved" in /nix/store/*/bin|/nix/store/*/sbin) ;; *) continue;; esac
+  store="/nix/store/${resolved#/nix/store/}"; store="${store%/*}"
+  grep -Fxq "$store" <<< "$closure" || exit 2
+  safe_path="${safe_path:+$safe_path:}$resolved"
+done
+test -n "$safe_path"
+export PATH="$safe_path"
+hash -r
+for p in mount readlink mkdir ln dirname cp cmp hostname dbus-daemon avahi-daemon busctl grep sleep ippeveprinter ss timeout ipptool python3 avahi-publish-service avahi-browse smbpasswd smbd smbclient touch; do
+  test -x "$(command -v "$p")" || exit 4
+done
 mount -t tmpfs -o mode=755 tmpfs /run
+# Restore only immutable system closure reference, not any live sockets.
+ln -s "$system" /run/current-system
+test "$(readlink -f /run/current-system)" = "$system"
+echo NATIVE_PRIVATE_RUN_IMMUTABLE_CLOSURE_PATH_PASS
 mkdir -p /run/dbus /run/avahi-daemon /run/samba /run/samba/ncalrpc
 case "$rt" in /run/*) mkdir -p "$(dirname "$rt")"; cp "$w/resolv.conf" "$rt";; *) mount --bind "$w/resolv.conf" "$rt";; esac
 mount --bind "$w/hosts" /etc/hosts
@@ -51,3 +75,4 @@ grep -F RC3SMB.txt "$w/smb-health"
 touch "$w/READY"
 wait -n "$a" "$b" "$advert" "$smb"
 exit 1
+
