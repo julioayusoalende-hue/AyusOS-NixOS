@@ -14,6 +14,7 @@ case "${1:-}" in
  --full-first-stable) extra=(--signed-sublab --full-gate); shift;;
  --signed-core) extra=(--signed-sublab --diagnostic-scope signed-core); shift;;
  --gui-native) extra=(--signed-sublab --diagnostic-scope gui); shift;;
+ --lan-native) extra=(--signed-sublab --diagnostic-scope lan); shift;;
  --source) extra=(--signed-sublab --full-gate);;
  *) echo "Unsupported native lane/entrypoint; no report" >&2; exit 3;;
 esac

@@ -19,7 +19,7 @@ def exact_managed_state(observed,states,source_seq,boot_seq,selected_seq,paths_s
     assert observed['selectedCatalogueSha256']==states[selected_seq]['sourceSha256'],('selected catalogue mismatch',selected_seq)
 
 def native(lab,ui,out,qa=None,network=None,scope='full'):
-    if scope not in ('full','signed-core','gui'):raise ValueError('invalid native scope')
+    if scope not in ('full','signed-core','gui','lan'):raise ValueError('invalid native scope')
     out=Path(out);out.mkdir(exist_ok=False);stage={};observations=[]
     def save(): (out/'signed-sublab.json').write_text(json.dumps(dict(status='SYNTHETIC_LAB_NOT_RELEASE',scope=scope,gates=stage,observations=observations),indent=2)+'\n')
     save()
@@ -32,20 +32,25 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
         return t
     def boot():lab.start('installed',online=True);ui.unlock_and_login();lab.enter_root_tty(installed=True);lab.gui()
     def network_observe():
-        if network is None or qa is None:raise RuntimeError('installed network sublab missing')
-        if scope in ('full','signed-core'):
-            uuid=subprocess.check_output(['bash',str(network),'uuid'],text=True).strip()
+        if qa is None or (scope!='lan' and network is None):raise RuntimeError('installed network sublab missing')
+        def net(*args,timeout=60):
+            if scope=='lan':
+                if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('LAN must be wholly guest-local')
+                return cmd(f'bash {TOOLS_MOUNT}/guest-lan.sh {lab.desktop} '+ ' '.join(args),timeout=timeout)
+            return subprocess.check_output(['bash',str(network),*args],text=True,timeout=timeout)
+        if scope in ('full','signed-core','lan'):
+            uuid=net('uuid').strip()
             assert re.fullmatch(r'[0-9a-fA-F-]{36}',uuid)
             text=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} discover {uuid}',timeout=800)
             assert 'NATIVE_INSTALLED_DUAL_STACK_DISCOVERY_AND_TWO_LOCAL_COMPLETED_PRINTS_PASS' in text
-            remote=subprocess.check_output(['bash',str(network),'verify-printed'],text=True,timeout=250)
+            remote=net('verify-printed',timeout=250)
             assert 'NATIVE_ACTUAL_REMOTE_TWO_PRINT_JOBS_COMPLETED_PASS' in remote
             (out/'native-printer-remote.txt').write_text(text+remote)
             cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} cleanup')
             stage['actual_installed_network_print']='actual';save()
         else:
             cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} setup-only')
-        if scope in ('full','gui'):
+        if scope in ('full','gui','lan'):
             # Real graphical authenticated SMB share and byte-exact copy.
             qa.app('smb-start');lab.gui()
             if lab.desktop=='xfce':
@@ -61,9 +66,9 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
         if scope=='gui':
             lab.native_network_tap=False
             return
-        inbound=subprocess.check_output(['bash',str(network),'inbound'],text=True,timeout=30)
+        inbound=net('inbound',timeout=30)
         assert 'NATIVE_ISOLATED_REMOTE_CLIENT_CANNOT_REACH_CUPS_SMB_SERVERS' in inbound
-        subprocess.run(['bash',str(network),'stop-services'],check=True,timeout=30)
+        net('stop-services',timeout=30)
         counters={}
         def count(family):
             t=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} counters {family}')
@@ -72,10 +77,10 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
             return tuple(map(int,m.groups()))
         for family in (4,6):
             before=count(family)
-            subprocess.run(['bash',str(network),'packet',str(family),'64'],check=True,timeout=30);time.sleep(2)
+            net('packet',str(family),'64',timeout=30);time.sleep(2)
             bad=count(family)
             assert bad[0]==before[0] and bad[1]>=before[1]+3,(family,before,bad)
-            subprocess.run(['bash',str(network),'packet',str(family),'255'],check=True,timeout=30);time.sleep(2)
+            net('packet',str(family),'255',timeout=30);time.sleep(2)
             good=count(family)
             assert good[0]>=bad[0]+3,(family,bad,good)
             counters[str(family)]={'before':before,'badTTL':bad,'goodTTL':good}
@@ -167,6 +172,15 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
         for key in ('actual_installed_network_print','actual_installed_inbound_closed_link_scoped_firewall','native_existing_printer_queue_preserved_after_boot'):
             stage[key]='pending-separate-lan-proof'
         save()
+    elif scope=='lan':
+        if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('LAN must not touch host network')
+        try:
+            cmd(f'bash {TOOLS_MOUNT}/guest-lan.sh {lab.desktop} start',timeout=430)
+            network_observe()
+        finally:
+            text=cmd(f'bash {TOOLS_MOUNT}/guest-lan.sh {lab.desktop} cleanup',timeout=60)
+            assert 'NATIVE_GUEST_LAN_FIXTURE_CLEANUP_PASS' in text
+        stage['actual_guest_lan_fixture_cleanup']='actual';save()
     elif scope=='gui':
         if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('GUI scope must remain no-TAP')
         stage['actual_installed_authenticated_smb']='pending-separate-lan-proof';save()
@@ -184,11 +198,13 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
     prepared_fixture=phase('prepare','SYNTHETIC_DISTINCT_TRUST_GENERATION_PREPARED_NO_REBOOT',timeout=4000)
     assert 'NATIVE_SYNTHETIC_IDENTITY_EXACT_NIX_EVAL_PASS' in prepared_fixture
     reboot()
-    created=phase('create-feed','SYNTHETIC_EXPIRED_EDGES_FRESH_SIGNED_INDEX_CREATED',timeout=1500)
+    created=phase('create-feed-lan' if scope=='lan' else 'create-feed','SYNTHETIC_EXPIRED_EDGES_FRESH_SIGNED_INDEX_CREATED',timeout=1500)
     pin_available='NATIVE_EXACT_OFFICIAL_TEST_PIN_VERIFIED' in created
     if not pin_available:
-        assert 'NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE' in created
-        stage['actual_pin_only_official_next_generation']='pending-metadata-unavailable';save()
+        if scope=='lan':assert 'NATIVE_PIN_ONLY_NOT_IN_LAN_SCOPE' in created
+        else:
+            assert 'NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE' in created
+            stage['actual_pin_only_official_next_generation']='pending-metadata-unavailable';save()
     serve()
     baseline=fact()
     expected_states=read_json(f'cat {R}/expected.json')['states']
@@ -197,6 +213,29 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
         exact_managed_state(f,expected_states,source_seq,boot_seq,selected_seq,paths_sha)
     exact(baseline,0,0,0)
     check_only('current');unchanged(baseline,fact())
+    if scope=='lan':
+        # One actual reviewed signed same-series edge on THIS guest, solely
+        # to prove the existing discovered/manual test queue survives a
+        # real prepared/booted/confirmed generation. Full core tests separate.
+        phase('valid')
+        n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
+        digest=n['manifestSha256'];assert re.fullmatch(r'[0-9a-f]{64}',digest)
+        cmd(f'test "$(ayusos-stable-update --apply {digest})" = prepared-for-boot',timeout=4000)
+        prepared=fact();exact(prepared,1,0,1)
+        assert prepared['bootId']==baseline['bootId'] and prepared['booted']==baseline['booted'] and prepared['profile']!=baseline['profile']
+        reboot();serve()
+        target=fact();exact(target,1,1,1)
+        assert target['booted']==prepared['profile']==target['profile'] and target['bootId']!=baseline['bootId']
+        check_only('confirm-needed')
+        cmd('test "$(ayusos-stable-update --confirm-booted)" = applied; test ! -e /var/lib/ayusos/stable-protected.json')
+        text=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} preserve')
+        assert 'NATIVE_EXISTING_PRINTER_QUEUE_AND_LOCAL_FIREWALL_PRESERVED' in text
+        stage['actual_existing_printer_queue_preserved_after_signed_boot']='actual';save()
+        cmd(f'rm -f {R}/sign.pem {R}/tls-private.pem {R}/untrusted-private.pem')
+        lab.shutdown_guest(timeout=150);lab.verify_secondary('lan-final')
+        stage['actual_final_secondary_disk_unchanged']='actual';save()
+        print('NATIVE_GUEST_LAN_SAME_SIGNED_GENERATION_QUEUE_PROOF_NOT_RELEASE')
+        return
     cmd('test "$(nix eval --raw --no-write-lock-file path:/etc/nixos#nixosConfigurations.ayusos.config.system.stateVersion)" = 26.11',timeout=600)
     phase('legacy-refusal','NATIVE_EXPLICIT_RC4_NOT_A_SUPPORTED_STABLE_MIGRATION')
     stage['explicit_no_rc4_automatic_migration']='actual';save()

@@ -154,7 +154,7 @@ def feed(obj,name=None):
     write(R/'index.json',raw);write(R/'index.sig',sig)
 def publish_saved(name):
     for suffix in ('json','sig'):write(R/('index.'+suffix),(R/(name+'.'+suffix)).read_bytes())
-def create_feed():
+def create_feed(allow_next=True):
     P,I,F,U=product();assert facts()['booted']==facts()['profile']
     assert sha(Path('/etc/ayusos/stable-update-public.pem').read_bytes())==sha((R/'public.pem').read_bytes())
     pin,cat,managed,base=state(P,I,F);now=int(time.time())
@@ -172,22 +172,25 @@ def create_feed():
     # Exact official same-series revision specified by root for DISPOSABLE
     # native proof only. No guessed NAR or lastModified, no production pin.
     next_pin=None
-    try:
-        meta=run('nix','flake','metadata','--no-write-lock-file','--json',
-                 'github:NixOS/nixpkgs/'+LAB_NEXT_PIN,capture_output=True,timeout=600)
-        candidate=P.load(meta.stdout)['locked'];P.locked(candidate)
-        assert candidate['rev']==LAB_NEXT_PIN and candidate['rev']!=pin['rev'] and candidate['lastModified']>pin['lastModified']
-        from urllib.parse import quote
-        ref='github:NixOS/nixpkgs/'+LAB_NEXT_PIN+'?narHash='+quote(candidate['narHash'],safe='')
-        pref=P.load(run('nix','--option','flake-registry','','flake','prefetch','--json',ref,capture_output=True,timeout=600).stdout)
-        actual=Path(pref['storePath'])
-        assert actual.parent==Path('/nix/store') and actual.resolve(strict=True)==actual
-        P.verify_prefetched_release(pref,actual,'26.11',candidate)
-        next_pin=candidate
-        write(R/'exact-upstream-pin.json',canon(dict(pin=next_pin,storePath=str(actual))))
-        print('NATIVE_EXACT_OFFICIAL_TEST_PIN_VERIFIED',json.dumps(next_pin,sort_keys=True),flush=True)
-    except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
-        print('NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE',flush=True)
+    if allow_next:
+        try:
+            meta=run('nix','flake','metadata','--no-write-lock-file','--json',
+                     'github:NixOS/nixpkgs/'+LAB_NEXT_PIN,capture_output=True,timeout=600)
+            candidate=P.load(meta.stdout)['locked'];P.locked(candidate)
+            assert candidate['rev']==LAB_NEXT_PIN and candidate['rev']!=pin['rev'] and candidate['lastModified']>pin['lastModified']
+            from urllib.parse import quote
+            ref='github:NixOS/nixpkgs/'+LAB_NEXT_PIN+'?narHash='+quote(candidate['narHash'],safe='')
+            pref=P.load(run('nix','--option','flake-registry','','flake','prefetch','--json',ref,capture_output=True,timeout=600).stdout)
+            actual=Path(pref['storePath'])
+            assert actual.parent==Path('/nix/store') and actual.resolve(strict=True)==actual
+            P.verify_prefetched_release(pref,actual,'26.11',candidate)
+            next_pin=candidate
+            write(R/'exact-upstream-pin.json',canon(dict(pin=next_pin,storePath=str(actual))))
+            print('NATIVE_EXACT_OFFICIAL_TEST_PIN_VERIFIED',json.dumps(next_pin,sort_keys=True),flush=True)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+            print('NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE',flush=True)
+    else:
+        print('NATIVE_PIN_ONLY_NOT_IN_LAN_SCOPE',flush=True)
     changes=[('config/kwinrc',b'AnimationDuration=100',b'AnimationDuration=120',[],pin)]
     if next_pin is not None:changes.append((None,None,None,[],next_pin))
     changes.append(('config/dolphinrc',b'FilterBar=false',b'FilterBar=true',['tree'],next_pin or pin))
@@ -279,6 +282,7 @@ def main():
     guard();phase=sys.argv[1]
     if phase=='prepare':prepare()
     elif phase=='create-feed':create_feed()
+    elif phase=='create-feed-lan':create_feed(allow_next=False)
     elif phase in ('serve','serve-truncated','serve-untrusted'):server(phase)
     elif phase=='first-edge-digest':product();print(sha(base64.b64decode(read(R/'valid.json')['edges'][0]['manifest'],validate=True)))
     elif phase in ('initial','expired','valid'):product();publish_saved(phase)

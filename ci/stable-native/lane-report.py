@@ -3,11 +3,13 @@ import hashlib,json
 from pathlib import Path
 APP={
  'signed-core':{'core_avatar_custom','custom_wallpaper','custom_desktop_preferences'},
+ 'lan':{'custom_wallpaper','custom_desktop_preferences'},
  'gui':{'offline_flatpaks','avatar_initial','avatar_native_selection','panel_shortcuts','original_wallpaper_and_theme','hp_native','office_pdf','scan_native','thunderbird_native','custom_wallpaper','custom_desktop_preferences'}
 }
 SUB={
  'signed-core':{'actual_installed_network_print','actual_installed_inbound_closed_link_scoped_firewall','native_existing_printer_queue_preserved_after_boot','native_avatar_preserved_after_boot','native_desktop_wallpaper_preserved_after_boot','explicit_no_rc4_automatic_migration','actual_maintenance_lock_refuses_check','actual_signed_index_replay_refused','actual_transport_refused_untrusted_tls_truncated_no_mutation','actual_unavailable_power_detector_no_mutation','actual_virtual_battery_discharging','actual_notification_action_consent','actual_manual_check_menu','signature_expiry_tamper_notification_dedup','real_gui_cancel_no_mutation','real_polkit_cancel_no_mutation','real_gui_accept_no_forced_reboot_protected_gc','actual_interrupted_commit_native_recovery','actual_pin_only_official_next_generation','missed_expired_edges_forward_voluntary_boot','real_old_boot_mixed_source_and_packages_restored_anti_replay','actual_exact_managed_source_state_transitions','actual_stateVersion_preserved','actual_final_secondary_disk_unchanged'},
- 'gui':{'native_avatar_preserved_after_boot','native_desktop_wallpaper_preserved_after_boot','actual_installed_authenticated_smb','native_bazaar_gui_install_remove','actual_final_secondary_disk_unchanged'}
+ 'gui':{'native_avatar_preserved_after_boot','native_desktop_wallpaper_preserved_after_boot','actual_installed_authenticated_smb','native_bazaar_gui_install_remove','actual_final_secondary_disk_unchanged'},
+ 'lan':{'actual_installed_network_print','actual_installed_authenticated_smb','actual_installed_inbound_closed_link_scoped_firewall','actual_guest_lan_fixture_cleanup','native_existing_printer_queue_preserved_after_boot','actual_existing_printer_queue_preserved_after_signed_boot','native_desktop_wallpaper_preserved_after_boot','actual_final_secondary_disk_unchanged'}
 }
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def load(p):
@@ -31,7 +33,7 @@ def scoped(root):
     for k in sorted(wanted):g['app:'+k]=a.get(k,{}).get('status','pending')
     for k in sorted(SUB[scope]):g['sublab:'+k]=s.get('gates',{}).get(k,'pending')
     pending=[k for k,v in g.items() if v!='actual']
-    separate_lan=['sublab:actual_installed_network_print','sublab:actual_installed_inbound_closed_link_scoped_firewall','sublab:native_existing_printer_queue_preserved_after_boot'] if scope=='signed-core' else ['sublab:actual_installed_authenticated_smb']
+    separate_lan=['sublab:actual_installed_network_print','sublab:actual_installed_inbound_closed_link_scoped_firewall','sublab:native_existing_printer_queue_preserved_after_boot'] if scope=='signed-core' else ['sublab:actual_installed_authenticated_smb'] if scope=='gui' else []
     if any(g[k]=='actual' for k in separate_lan):raise ValueError('no-TAP scope cannot certify LAN')
     # Show whether the actual signed-localhost subset completed, while the
     # whole core remains incomplete until independently reviewed LAN proof.

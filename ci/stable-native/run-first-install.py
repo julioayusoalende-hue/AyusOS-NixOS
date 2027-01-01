@@ -15,7 +15,7 @@ def main():
         p.add_argument('--'+name,required=True)
     p.add_argument('--signed-sublab',action='store_true')
     p.add_argument('--full-gate',action='store_true')
-    p.add_argument('--diagnostic-scope',choices=('full','signed-core','gui'),default='full')
+    p.add_argument('--diagnostic-scope',choices=('full','signed-core','gui','lan'),default='full')
     a=p.parse_args()
     if a.profile not in ('kde','xfce') or a.lane!='first-stable':raise ValueError('baseline first stable only')
     if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise ValueError('disposable hosted runner only')
@@ -58,6 +58,8 @@ def main():
         shutil.copyfile(h/'network-guest.sh',gen/'guest-tools/network-guest.sh')
         shutil.copyfile(h/'power-test.sh',gen/'guest-tools/power-test.sh')
         shutil.copyfile(h/'flatpak-runtime.py',gen/'guest-tools/flatpak-runtime.py')
+        if a.diagnostic_scope=='lan':
+            for name in ('guest-lan.sh','guest-lan-server.sh'):shutil.copyfile(h/name,gen/'guest-tools'/name)
     tools=out/'tools.iso'
     subprocess.run(['xorriso','-as','mkisofs','-r','-J','-V','RC3LAB','-o',str(tools),str(gen/'guest-tools')],check=True)
     sys.path.insert(0,str(gen))
@@ -122,7 +124,7 @@ def main():
                     detail=fn()
                     appchecks[name]={'status':'actual','detail':str(detail)[:500]}
                     (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
-                if a.diagnostic_scope!='signed-core':
+                if a.diagnostic_scope in ('full','gui'):
                     flatpak_spec=importlib.util.spec_from_file_location('flatpak_ui',h/'flatpak_ui.py')
                     flatpak_ui=importlib.util.module_from_spec(flatpak_spec);flatpak_spec.loader.exec_module(flatpak_ui)
                     observe('offline_flatpaks',lambda:flatpak_ui.offline_apps(qa))
@@ -185,7 +187,7 @@ def main():
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-                if a.diagnostic_scope in ('signed-core','gui'):
+                if a.diagnostic_scope in ('signed-core','gui','lan'):
                     # V9 both hosted runners were terminated ~90s following
                     # the TAP/namespace boot. Signed localhost uses ordinary
                     # QEMU NAT only, no host network mutation or simulator.

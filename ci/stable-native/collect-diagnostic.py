@@ -5,7 +5,7 @@ src,dest=map(Path,sys.argv[1:]);dest.mkdir(mode=0o700,parents=True,exist_ok=True
 allow={'baseline.json','bios-live.txt','bios-refusal.txt','uefi-plain-live.txt','uefi-plain-installed.txt','uefi-live.txt','uefi-installed.txt',
        'native-app-checks.json','network-server-ready.txt','native-full-status.json','synthetic-signed/signed-sublab.json',
        'synthetic-signed/native-printer-remote.txt','synthetic-signed/native-smb.txt','synthetic-signed/native-firewall.json',
-       'synthetic-signed/native-power.txt','synthetic-signed/create-feed.txt','synthetic-signed/facts.txt','synthetic-signed/native-upstream-runtime.txt'}
+       'synthetic-signed/native-power.txt','synthetic-signed/create-feed.txt','synthetic-signed/create-feed-lan.txt','synthetic-signed/facts.txt','synthetic-signed/native-upstream-runtime.txt'}
 if src.is_dir():
     # Deliberately separate partial receipt, never report.json. Derive even
     # after a later gate failed so actual completed observations survive.
