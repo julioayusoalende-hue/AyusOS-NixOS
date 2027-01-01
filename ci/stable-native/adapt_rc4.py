@@ -112,7 +112,11 @@ def bazaar_remove_observed(text):
                 probe=self.app('bazaar-calc-removed',timeout=30,check=False)
                 if self.lab.last_guest_rc==0 and 'RC3_BAZAAR_GUI_CALCULATOR_REMOVED_PASS' in probe:break
             time.sleep(2)
-        else:raise RuntimeError('No verified calculator removal or confirmation')"""
+        else:
+            self.lab.fulltext('bazaar-remove-unverified')
+            probe=self.app('bazaar-calc-removed',timeout=30,check=False)
+            print('NATIVE_BAZAAR_REMOVE_UNVERIFIED_DIAGNOSTIC',self.lab.last_guest_rc,'RC3_BAZAAR_GUI_CALCULATOR_REMOVED_PASS' in probe,flush=True)
+            raise RuntimeError('No verified calculator removal or confirmation')"""
     text=one(text,old,new)
     text=one(text,"self.wait_bazaar_action(r'^instalar$|^install$','bazaar-calculator-removed',90)",
       "self.wait_bazaar_action(r'^instalar$|^install$|^descargar$|^download$','bazaar-calculator-removed',90)")

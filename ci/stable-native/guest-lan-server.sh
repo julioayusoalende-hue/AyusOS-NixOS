@@ -2,6 +2,10 @@
 # Run only in newly bound private network/mount/UTS namespace.
 set -Eeuo pipefail
 w="$1"
+phase=namespace-preflight
+# Bounded diagnostic from synthetic namespace only; install trap before
+# every lookup so even config/path failure is reported.
+trap 'rc=$?; if test "$rc" != 0; then echo "NATIVE_PRIVATE_SERVER_FAILURE phase=$phase rc=$rc"; for f in "$w/dbus.log" "$w/avahi.log"; do if test -f "$f"; then tail -c 8192 "$f"; fi; done; fi' EXIT
 test "$(id -u)" = 0; test -z "$(ip route show default)"; test -z "$(ip -6 route show default)"
 test "$(ip -o link show | wc -l)" = 2
 rt=$(readlink -m /etc/resolv.conf)
@@ -38,32 +42,62 @@ hostname printer
 # NixOS generates its own D-Bus configuration from the packages in
 # services.dbus.packages, including Avahi. Never use an unrelated stock
 # config or the actual installed system bus socket.
+phase=generated-dbus-policy
 config=$(readlink -f /etc/dbus-1/system.conf)
-policy=$(readlink -f /etc/dbus-1/system.d/avahi-dbus.conf)
-for file in "$config" "$policy"; do
-  test -f "$file"
-  case "$file" in /nix/store/*) ;; *) exit 2;; esac
-  store="${file#/nix/store/}"; store="/nix/store/${store%%/*}"
-  grep -Fxq "$store" <<< "$closure"
-done
-grep -Fq 'org.freedesktop.Avahi' "$policy"
-echo NATIVE_PRIVATE_BUS_EXACT_NIXOS_CONFIG_AND_AVAHI_POLICY
-# Only fixture logs, bounded; no Samba auth logs or host bus data.
-trap 'rc=$?; if test "$rc" != 0; then echo NATIVE_PRIVATE_BUS_FAILURE; for f in "$w/dbus.log" "$w/avahi.log"; do if test -f "$f"; then tail -c 8192 "$f"; fi; done; fi' EXIT
+# makeDBusConf produces only system.conf/session.conf. It embeds absolute
+# includedir paths of the installed packages, not /etc/dbus-1/system.d.
+# Parse the actual config and verify the referenced vendor policy in closure.
+policy=$(printf '%s\n' "$closure" | python3 -c '
+import pathlib,sys,xml.etree.ElementTree as ET
+closure=set(sys.stdin.read().splitlines())
+def checked(path):
+    p=path.resolve(strict=True)
+    parts=p.parts
+    assert len(parts)>=5 and parts[:3]==("/", "nix", "store"), str(p)
+    assert str(pathlib.Path(*parts[:4])) in closure, str(p)
+    return p
+cfg=checked(pathlib.Path(sys.argv[1]))
+assert cfg.is_file()
+root=ET.parse(cfg).getroot()
+assert root.tag=="busconfig"
+policies=set()
+for node in root.findall("includedir"):
+    path=pathlib.Path(node.text or "")
+    assert path.is_absolute(), str(path)
+    if not path.is_dir():continue
+    checked(path)
+    for name in ("avahi-dbus.conf","org.freedesktop.Avahi.conf"):
+        f=path/name
+        if not f.is_file():continue
+        f=checked(f)
+        tree=ET.parse(f).getroot()
+        assert tree.tag=="busconfig"
+        owns=[x for p in tree.findall("policy") if p.get("user")=="root" for x in p.findall("allow") if x.get("own")=="org.freedesktop.Avahi"]
+        assert owns, str(f)
+        policies.add(f)
+assert len(policies)==1, "Expected one resolved Avahi root-ownership policy, found "+str(len(policies))
+print(next(iter(policies)))
+' "$config")
+test -f "$policy"
+echo "NATIVE_PRIVATE_BUS_EXACT_NIXOS_CONFIG_AND_AVAHI_POLICY $policy"
+phase=private-bus-start
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 test ! -e /run/dbus/system_bus_socket
 dbus-daemon --config-file=/etc/dbus-1/system.conf --address="$DBUS_SYSTEM_BUS_ADDRESS" --fork >"$w/dbus.log" 2>&1
 test -S /run/dbus/system_bus_socket
 busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Avahi | grep -qx 'b false'
+phase=private-avahi-start
 avahi-daemon --no-drop-root --no-chroot --no-rlimits -f "$w/avahi.conf" >"$w/avahi.log" 2>&1 &
 avpid=$!
 for i in $(seq 1 40); do
-  if busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null | grep -qx 'i 2'; then break; fi
+  if busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Avahi | grep -qx 'b true' &&
+     busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null | grep -qx 'i 2'; then break; fi
   kill -0 "$avpid" || exit 1
   sleep 1
 done
 busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState | grep -qx 'i 2'
 echo NATIVE_PRIVATE_AVAHI_BUS_READY
+phase=ipp-smb-fixture
 ippeveprinter -d "$w/advertised" -p 8631 -r off -k -v AyusOSGenericIPP >"$w/ipp-advertised.log" 2>&1 &
 a=$!
 ippeveprinter -d "$w/manual" -p 8632 -r off -k -v AyusOSGenericManual >"$w/ipp-manual.log" 2>&1 &

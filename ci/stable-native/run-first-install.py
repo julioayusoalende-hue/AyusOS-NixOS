@@ -147,7 +147,18 @@ def main():
                     observe('office_pdf',lambda:qa.app('office','RC3_OFFICE_PDF_PASS'))
                     def scan():
                         qa.app('scanner','RC3_NATIVE_SANE_VIRTUAL_SCAN_PASS');lab.gui()
-                        lab.wait_text(r'escan|scan',timeout=90,tag='native-scanner-entry');qa.cleanup_app()
+                        if a.profile=='kde':
+                            # Actual Skanlite presents a chooser for the
+                            # synthetic SANE test:0 / test:1 devices.
+                            lab.wait_text(r'skanlite',timeout=90,tag='native-scanner-chooser-title')
+                            lab.wait_text(r'dispositivos encontrados|found devices|devices found',timeout=45,tag='native-scanner-chooser')
+                            lab.wait_text(r'frontend.tester',timeout=45,tag='native-scanner-synthetic-device')
+                            lab.click_text(r'^test\s*:\s*0$',timeout=45,tag='native-scanner-test-zero')
+                            lab.click_text(r'^aceptar$|^ok$',timeout=30,tag='native-scanner-confirm-test-zero')
+                            lab.wait_text(r'vista previa|preview|escanear|digitalizar|scan',timeout=90,tag='native-scanner-entry')
+                        else:
+                            lab.wait_text(r'escan|scan',timeout=90,tag='native-scanner-entry')
+                        qa.cleanup_app()
                     observe('scan_native',scan)
                     def thunderbird():
                         qa.app('start-thunderbird');lab.gui()
