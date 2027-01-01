@@ -135,16 +135,51 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
             if n['status']=='error':raise RuntimeError('actual update errored')
             time.sleep(4)
         raise TimeoutError('No actual native status '+expect)
-    def gui_action(label,confirm=True,auth_cancel=False):
-        # Actual Zenity launcher from installed closure via graphical session.
+    def status_menu_click(label,tag):
         lab.launch_gui('ayusos-stable-update-gui --status')
-        lab.click_text(label,timeout=45,tag='actual-status-menu-action')
+        expected={'^preparar actualizacion$':'Preparar actualización',
+                  '^confirmar arranque$':'Confirmar arranque',
+                  '^comprobar ahora$':'Comprobar ahora'}[label]
+        probe=RUNNER+r''' "$p" - <<'PYMENU'
+import pathlib,pwd
+uid=pwd.getpwnam('rc3test').pw_uid
+found=[]
+for p in pathlib.Path('/proc').iterdir():
+    if not p.name.isdigit():continue
+    try:
+        if p.stat().st_uid!=uid:continue
+        a=(p/'cmdline').read_bytes().split(b'\0')
+        exe=str((p/'exe').resolve())
+        if a and exe.startswith('/nix/store/') and pathlib.Path(exe).name in ('zenity','.zenity-wrapped') and b'--list' in a and '--column=Acción'.encode() in a and b'--hide-header' in a:
+            found.append(a)
+    except OSError:continue
+assert len(found)==1
+a=found[0]
+assert b'--width=500' in a and b'--height=360' in a and EXPECTED in a
+print('NATIVE_ACTUAL_ZENITY_LIST_ARGV_PASS')
+PYMENU'''
+        probe=probe.replace('EXPECTED',repr(expected.encode()))
+        deadline=time.monotonic()+35
+        while time.monotonic()<deadline:
+            result=cmd(probe,timeout=25,check=False)
+            if lab.last_guest_rc==0 and 'NATIVE_ACTUAL_ZENITY_LIST_ARGV_PASS' in result:break
+            time.sleep(2)
+        else:
+            lab.fulltext('actual-status-menu-not-open')
+            raise RuntimeError('Actual status list process absent or ambiguous')
+        # Centered 500x360 list is distinct from corner notifications.
+        # Existing region OCR retries at 3x scale.
+        lab.click_text(label,timeout=45,region=(.20,.20,.80,.85),tag=tag)
         lab.key('ret')
-        lab.wait_text(r'mas tarde|later',timeout=40,tag='actual-default-cancel-consent')
+    def consent_cancel():
+        lab.click_text(r'^mas tarde$|^later$',timeout=35,region=(.20,.20,.80,.85),tag='actual-consent-cancel')
+    def gui_action(label,confirm=True,auth_cancel=False):
+        status_menu_click(label,'actual-status-menu-action')
+        lab.wait_text(r'mas tarde|later',timeout=40,region=(.20,.20,.80,.85),tag='actual-default-cancel-consent')
         if not confirm:
-            lab.click_text(r'^mas tarde$|^later$',timeout=25,tag='actual-consent-cancel')
+            consent_cancel()
             return
-        lab.click_text(label,timeout=30,tag='actual-explicit-confirm')
+        lab.click_text(label,timeout=40,region=(.20,.20,.80,.85),tag='actual-explicit-confirm')
         # Genuine PolKit authentication; no permissive rule, no password in logs.
         lab.wait_text(r'contrasena|password|autenticar|authenticate',timeout=60,tag='lab-real-polkit')
         if auth_cancel:
@@ -303,10 +338,25 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
     n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
     time.sleep(35)
     screen=lab.screen('native-update-availability-notification')
-    hits=lab.find_text(r'^preparar actualizacion$',screen)
+    # Actual V13 Xfce screenshot shows notification at x842..1264,
+    # button x957..1100/y121..149, 1280x800. Scoped OCR, then real click.
+    hits=[]
+    for region in ((.65,0,1,.28),(.65,.62,1,.99)):
+        if lab.find_text(r'actualizacion disponible|update available',screen,region):
+            hits.extend(lab.find_text(r'^preparar actualizacion$',screen,region))
+    # Xfce-only fallback: the exact V13 screenshot visibly contains the
+    # full button label, but sparse OCR omitted its initial P. Require the
+    # same geometry and independent title/body anchors in the actual frame.
+    if not hits and lab.desktop=='xfce' and screen.size==(1280,800):
+        title=lab.find_text(r'^actualizacion disponible$',screen,(.70,.015,.97,.075))
+        body=lab.find_text(r'validada disponible',screen,(.70,.055,.985,.115))
+        clipped=lab.find_text(r'^reparar$|^preparar$',screen,(957/1280,121/800,1100/1280,149/800))
+        if title and body and clipped:
+            hits=clipped
     if hits:
-        lab.click(*hits[0].center);lab.wait_text(r'mas tarde|later',timeout=40,tag='actual-notification-opens-consent')
-        lab.click_text(r'^mas tarde$|^later$',timeout=30,tag='actual-notification-consent-cancel')
+        lab.click(*hits[0].center)
+        lab.wait_text(r'mas tarde|later',timeout=40,region=(.20,.20,.80,.85),tag='actual-notification-opens-consent')
+        consent_cancel()
         stage['actual_notification_action_consent']='actual'
     else:
         stage['actual_notification_action_consent']='pending-no-visible-action'
@@ -314,8 +364,7 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
     time.sleep(3);unchanged(baseline,fact())
     checked=notice()['checkedAt']
     # Actual native status menu Check button invokes fixed check-only service.
-    lab.launch_gui('ayusos-stable-update-gui --status')
-    lab.click_text(r'^comprobar ahora$',timeout=45,tag='actual-manual-check-menu');lab.key('ret')
+    status_menu_click(r'^comprobar ahora$','actual-manual-check-menu')
     close_info()
     assert notice()['checkedAt']>=checked and notice()['status']=='available'
     unchanged(baseline,fact());stage['actual_manual_check_menu']='actual';save()
