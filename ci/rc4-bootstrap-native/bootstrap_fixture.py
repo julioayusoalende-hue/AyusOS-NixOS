@@ -51,7 +51,7 @@ def invoke(action,answer):
     assert action in ('prepare','recover') and answer in ('SI','NO');r=verified_bundle()
     code='import sys,runpy; sys.path.insert(0,'+repr(str(r))+'); runpy.run_module("bootstrap",run_name="__main__")'
     print('LAB_BOOTSTRAP_EXPLICIT_INPUT',action,answer,flush=True)
-    subprocess.run([sys.executable,'-I','-c',code,action],input=answer+'\n',text=True,check=True)
+    subprocess.run([sys.executable,'-I','-B','-c',code,action],input=answer+'\n',text=True,check=True)
 def snapshot():
     rows={}
     for p in sorted(SRC.rglob('*')):
