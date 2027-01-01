@@ -1,18 +1,14 @@
-name: Exact RC4 DEVELOPMENT final remaining HP and Bazar actions (unsigned lab)
+name: Exact RC4 KDE signed HP repair native isolated simulator lab (NOT RELEASE)
 on:
   push:
-    branches: [ci/rc4-final-only-hp-bazaar-actions]
+    branches: [ci/hp-native-7f7dd6f]
 permissions:
   contents: read
   actions: read
 jobs:
-  native-iso:
-    strategy:
-      fail-fast: false
-      matrix:
-        desktop: [kde, xfce]
+  native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,17 +20,21 @@ jobs:
           ref: 53ce7e0708052729b4689f26026750c5a652d9e9
           path: source
           persist-credentials: false
-      - name: Require CI-only harness and independently clean exact product source
+      - name: Require immutable clean exact RC4 and test-only branch
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git -C harness rev-parse HEAD^)" = 53ce7e0708052729b4689f26026750c5a652d9e9
+          test "$(git -C harness rev-parse HEAD^)" = 6251a9664f7f484367cefb1bdc4cae05718f96fe
           test "$(git -C source rev-parse HEAD)" = 53ce7e0708052729b4689f26026750c5a652d9e9
           test "$(git -C source rev-parse HEAD^{tree})" = 4d89607e50c7f4b23a685efd40ad3bdf6ce8e420
           test "$(cat source/config/testing-channel.json)" = null
           test -z "$(git -C source status --porcelain)"
-          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/rc4-qa/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/hp-native/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          cd harness/ci/hp-native/guest-tools/hp-native
+          sha256sum --check CANDIDATE-SHA256SUMS
+          test "$(sha256sum hp_discovery_repair.py|cut -d' ' -f1)" = b470a45a3a3e498cb3498a3f9a5611943fbe0f71ea9765241f7873d8e25abd0c
+          test "$(sha256sum peripherals.nix|cut -d' ' -f1)" = f7d88151686dfaa78543a56fdf275d906746f7d4a4d70600fed124447059f433
       - name: Preflight only ephemeral runner storage
         run: |
           set -euo pipefail
@@ -45,7 +45,6 @@ jobs:
           if (( before < 35 * 1024**3 )); then
             for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
               if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then
-                du -sh "$path" || true
                 sudo rm -rf -- "$path"
               fi
             done
@@ -60,24 +59,25 @@ jobs:
           test "$GITHUB_ACTIONS" = true
           test -c /dev/kvm
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr tesseract-ocr-spa python3-pil python3-opencv python3-numpy acl
-          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
-            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          fi
-          ls -l /dev/kvm
+          # Never publish Avahi on runner network. Simulator starts manually
+          # inside its own net and mount namespaces only.
+          sudo systemctl mask --runtime --now avahi-daemon.service avahi-daemon.socket || true
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr tesseract-ocr-spa python3-pil python3-opencv python3-numpy acl iproute2 avahi-daemon avahi-utils cups-ipp-utils python3-scapy dbus
+          if systemctl is-active --quiet avahi-daemon.service; then echo 'Host Avahi must stay inactive'; exit 1; fi
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           test -r /dev/kvm && test -w /dev/kvm
           /usr/bin/python3 harness/ci/rc4-qa/test_harness.py
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: 52937980335
-          artifact-ids: ${{ matrix.desktop == 'kde' && '18319397141' || '18318729510' }}
+          artifact-ids: '18319397141'
           merge-multiple: true
           path: candidate
-      - name: Verify exact original saved ISO and metadata, not a reconstruction
+      - name: Verify the original saved ISO bytes and metadata, not a reconstruction
         env:
           GH_TOKEN: ${{ github.token }}
-          DESKTOP: ${{ matrix.desktop }}
+          DESKTOP: kde
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52937980335" | jq -e '.head_sha=="26e89554840eea1ab3c4d635e918b1911d9e4bbf" and .status=="completed"'
@@ -96,52 +96,43 @@ jobs:
           esac
           test "$(sha256sum "$iso" | cut -d ' ' -f1)" = "$expected"
           test "$(stat -c '%s' "$iso")" = "$(cat candidate/metadata/SIZE)"
-          grep -q '^RC4 embedded Live marker PASS;' candidate/metadata/IDENTITY-STATUS
-          grep -q '^ACTUAL_ISO_EMBEDDED_RC4_LIVE_MARKER_PASS ' candidate/metadata/ISO-CONTENT-PROOF
           cmp candidate/metadata/flake.lock source/flake.lock
           cmp candidate/metadata/managed-packages.json source/config/managed-packages.json
           printf 'ISO_PATH=%s\nEXPECTED_SHA=%s\n' "$iso" "$expected" >> "$GITHUB_ENV"
           printf 'RC4_ORIGINAL_ISO_SHA256=%s BYTES=%s\n' "$expected" "$(cat candidate/metadata/SIZE)"
-          df -h "$RUNNER_TEMP"
-      - name: Prepare read-only synthetic tools
+      - name: Prepare read-only candidate tools (no keys)
         run: |
           set -euo pipefail
-          xorriso -as mkisofs -r -J -V RC3LAB -o "$RUNNER_TEMP/rc4-tools.iso" harness/ci/rc4-qa/guest-tools
-          sha256sum "$RUNNER_TEMP/rc4-tools.iso"
-      - name: Require actual serial preflight success
+          cp -a harness/ci/rc4-qa/guest-tools "$RUNNER_TEMP/hp-guest-tools"
+          cp -a harness/ci/hp-native/guest-tools/hp-native "$RUNNER_TEMP/hp-guest-tools/"
+          xorriso -as mkisofs -r -J -V RC3LAB -o "$RUNNER_TEMP/hp-tools.iso" "$RUNNER_TEMP/hp-guest-tools"
+          sha256sum "$RUNNER_TEMP/hp-tools.iso"
+      - name: Native install plus isolated IPP/Avahi packet tests and signed repair
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52947847620" | jq -e '.head_sha=="308def0dd430ada3776a20edeaa138b0498e7a3d" and .conclusion=="success"'
-      - name: Only the remaining native HP and Bazar actions
-        env:
-          DESKTOP: ${{ matrix.desktop }}
+          DESKTOP: kde
         run: |
           set -euo pipefail
-          /usr/bin/python3 harness/ci/rc4-qa/run-rc4-qa.py \
-            --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" --desktop "$DESKTOP" \
-            --tools-iso "$RUNNER_TEMP/rc4-tools.iso" --work "$RUNNER_TEMP/rc4-lab-$DESKTOP" \
-            --report "$RUNNER_TEMP/rc4-qa-$DESKTOP.json" --assets source/assets/avatars
-      - name: Sanitize and hash evidence only; never upload VM disks
+          trap 'bash harness/ci/hp-native/network.sh cleanup' EXIT
+          bash harness/ci/hp-native/network.sh start
+          /usr/bin/python3 harness/ci/hp-native/run.py \
+            --iso "$ISO_PATH" --sha256 "$EXPECTED_SHA" \
+            --tools-iso "$RUNNER_TEMP/hp-tools.iso" --work "$RUNNER_TEMP/hp-lab-kde" \
+            --report "$RUNNER_TEMP/hp-native-kde.json"
+      - name: Sanitize and hash evidence only; never upload VM disks or keys
         if: always()
         env:
-          DESKTOP: ${{ matrix.desktop }}
+          DESKTOP: kde
         run: |
           set -euo pipefail
-          if [ -f "$RUNNER_TEMP/rc4-qa-$DESKTOP.json" ]; then
-            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/rc4-lab-$DESKTOP/evidence" "$RUNNER_TEMP/rc4-qa-$DESKTOP.json"
-          else
-            echo "No report: setup did not reach actual installed-image test"
-          fi
+          if [ -f "$RUNNER_TEMP/hp-native-kde.json" ]; then
+            /usr/bin/python3 harness/ci/rc4-qa/sanitize-evidence.py "$RUNNER_TEMP/hp-lab-kde/evidence" "$RUNNER_TEMP/hp-native-kde.json"
+          else echo "No report: setup never reached VM"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc4-final-actions-${{ matrix.desktop }}-unsigned-lab
+          name: hp-native-7f7dd6f-kde-UNSIGNED-LAB
           path: |
-            ${{ runner.temp }}/rc4-lab-${{ matrix.desktop }}/evidence/
-            ${{ runner.temp }}/rc4-qa-${{ matrix.desktop }}.json
+            ${{ runner.temp }}/hp-lab-kde/evidence/
+            ${{ runner.temp }}/hp-native-kde.json
           if-no-files-found: warn
           retention-days: 7
-
-
-
