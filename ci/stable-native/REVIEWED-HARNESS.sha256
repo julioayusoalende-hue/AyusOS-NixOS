@@ -1,5 +1,5 @@
 15e1e20dd1b15f4d030493897dcef654797619720dce9a4880e5f2d2ceaffe5d  ./adapt_rc4.py
-e87d8a5e2f4ddc0833c9d15550cf50e90fc9a5d0bccca04a7a27ba5a103c08de  ./bios-preflight.py
+2906c3f8ea682e9a9489d31808d315109889ca0f70e86bbd9d3cfbe5f8e3cbfd  ./bios-preflight.py
 ce505a3ac437fe09d386ac09529d35fd3e732be58d7133ca66954a90a659f9ba  ./brand-runtime.sh
 e686145195a23070215cae7f5ea15e3c1e659abd24b2ff2e411c307748837d91  ./candidate_custody.py
 c2f6d487737d5fd644d8724a00346e7aed8a96223b467beafd098303167909ca  ./collect-diagnostic.py

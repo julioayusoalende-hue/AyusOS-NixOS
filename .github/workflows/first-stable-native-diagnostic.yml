@@ -3,16 +3,16 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-66d74ed-native-diagnostic-v2]
+    branches: [ci/first-stable-66d74ed-native-diagnostic-v3]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-66d74ed-native-diagnostic-v2
+  group: first-stable-66d74ed-native-diagnostic-v3
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-native-diagnostic-v2' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-native-diagnostic-v3' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -77,7 +77,7 @@ jobs:
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = 194e1e34e3f35a3809dbe0bd58762f387f4dedb2
+          test "$(git -C harness rev-parse HEAD^)" = 4f75402c9852f3190995b5988a8dd4d0e32971a7
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"

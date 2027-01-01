@@ -15,8 +15,14 @@ assert 'ro' in subprocess.check_output(['findmnt','-no','OPTIONS','/mnt/guest'],
 paths=subprocess.check_output(['nix-store','-qR','/run/current-system'],text=True).splitlines()
 modules=[Path(p)/'lib/calamares/modules/ayusos-preflight/main.py' for p in paths]
 modules=[p for p in modules if p.is_file()]
-assert len(modules)==1,modules
-module=modules[0]
+# system-path exposes the package through a symlink; resolve both names.
+# Require precisely one immutable package module, not merely two equal names.
+def unique_module(candidates):
+    resolved={p.resolve(strict=True) for p in candidates}
+    assert len(resolved)==1, (candidates, resolved)
+    return next(iter(resolved))
+module=unique_module(modules)
+assert module.is_file() and Path('/nix/store') in module.parents
 template=Path('/mnt/guest/bios-preflight-source.py').read_bytes()
 raw=module.read_bytes()
 # Store install substitutes only @AYUSOS_PAYLOAD@ (packages/calamares.nix).
