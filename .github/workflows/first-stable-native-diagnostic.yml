@@ -3,16 +3,16 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-66d74ed-native-diagnostic-v6]
+    branches: [ci/first-stable-66d74ed-native-diagnostic-v7]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-66d74ed-native-diagnostic-v6
+  group: first-stable-66d74ed-native-diagnostic-v7
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-native-diagnostic-v6' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-native-diagnostic-v7' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -20,17 +20,32 @@ jobs:
       matrix:
         include:
           - desktop: kde
+            scope: signed-core
             artifact_id: 18416148475
             artifact_zip_sha: 4d83ff52fdeaea734e4ad9e352146681672bec4cb4ff317e075b9401f54e78a4
             iso_sha: c48ab264046c8f791c31c27e3abf640f82fc17049556360c79db7d17e8f8f9b7
             iso_bytes: 5353463808
           - desktop: xfce
+            scope: signed-core
+            artifact_id: 18416578117
+            artifact_zip_sha: 6a489ffd6b53bd06ce9ee557565b1c697498318e1add8d6b098f81abfe10537d
+            iso_sha: fd491e5f2376599b4858933883c9c7d7198109d85ff1d35e5d3020e53759c5f4
+            iso_bytes: 4538419200
+          - desktop: kde
+            scope: gui
+            artifact_id: 18416148475
+            artifact_zip_sha: 4d83ff52fdeaea734e4ad9e352146681672bec4cb4ff317e075b9401f54e78a4
+            iso_sha: c48ab264046c8f791c31c27e3abf640f82fc17049556360c79db7d17e8f8f9b7
+            iso_bytes: 5353463808
+          - desktop: xfce
+            scope: gui
             artifact_id: 18416578117
             artifact_zip_sha: 6a489ffd6b53bd06ce9ee557565b1c697498318e1add8d6b098f81abfe10537d
             iso_sha: fd491e5f2376599b4858933883c9c7d7198109d85ff1d35e5d3020e53759c5f4
             iso_bytes: 4538419200
     env:
       EDITION: ${{ matrix.desktop }}
+      SCOPE: ${{ matrix.scope }}
       ARTIFACT_ID: ${{ matrix.artifact_id }}
       ARTIFACT_ZIP_SHA: ${{ matrix.artifact_zip_sha }}
       ISO_SHA: ${{ matrix.iso_sha }}
@@ -77,7 +92,7 @@ jobs:
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = 1018914b7353989b2599c7bec5f70d9d5215cd0f
+          test "$(git -C harness rev-parse HEAD^)" = 9e0d366726ceda9a9bcc1ee8dcf7b16d78486e84
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"
@@ -126,12 +141,13 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/iso-candidate.zip"
           python3 harness/ci/stable-native/unpack-candidate.py "$RUNNER_TEMP/iso-candidate.zip" "$RUNNER_TEMP/iso-candidate" source "$EDITION" "$RUNNER_TEMP/pins.json"
           rm -- "$RUNNER_TEMP/iso-candidate.zip"
-      - name: Actual complete first-stable native evidence (not release/signing authority)
+      - name: Actual scoped native evidence (not release/signing authority)
         run: |
           set -euo pipefail
           lock_sha=$(sha256sum source/flake.lock | cut -d' ' -f1)
           identity=$(sha256sum "$RUNNER_TEMP/pins.json" | cut -d' ' -f1)
-          bash harness/ci/stable-native/profile-gates.sh --full-first-stable --source "$(realpath source)" --profile "$EDITION" --lane first-stable --identity "$identity" --lock-sha "$lock_sha" --artifact-sha "$ISO_SHA" --iso "$RUNNER_TEMP/iso-candidate/AyusOS-NixOS-1.0-STABLE-$EDITION.iso" --out "$RUNNER_TEMP/native-$EDITION"
+          case "$SCOPE" in signed-core) entry=--signed-core;; gui) entry=--gui-native;; *) exit 3;; esac
+          bash harness/ci/stable-native/profile-gates.sh "$entry" --source "$(realpath source)" --profile "$EDITION" --lane first-stable --identity "$identity" --lock-sha "$lock_sha" --artifact-sha "$ISO_SHA" --iso "$RUNNER_TEMP/iso-candidate/AyusOS-NixOS-1.0-STABLE-$EDITION.iso" --out "$RUNNER_TEMP/native-$EDITION"
       - name: Collect only bounded sanitized diagnostic results, no private keys or disks
         if: always()
         run: |
@@ -140,7 +156,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ayusos-first-stable-66d74ed-${{ matrix.desktop }}-NATIVE-DIAGNOSTIC-NOT-RELEASE
+          name: ayusos-first-stable-66d74ed-${{ matrix.desktop }}-${{ matrix.scope }}-NATIVE-DIAGNOSTIC-NOT-RELEASE
           path: ${{ runner.temp }}/diagnostic/
           if-no-files-found: warn
           retention-days: 7

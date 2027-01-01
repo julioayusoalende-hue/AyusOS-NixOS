@@ -128,17 +128,25 @@ done
 ok
 stage graphical_desktop_process
 case "$ed" in kde) process=plasmashell;; xfce) process=xfce4-panel;; esac
-running=0; if pgrep -u rc3test "$process" >/dev/null; then running=1; fi
+# A login can be authenticated before the compositor/panel starts. Wait
+# boundedly for BOTH process and actual graphical logind user session.
+running=0; found=0
+for attempt in $(seq 1 36); do
+ running=0; found=0
+ if pgrep -u rc3test "$process" >/dev/null; then running=1; fi
+ while read -r sid _; do
+   test -n "$sid" || continue
+   test "$(loginctl show-session "$sid" -p Name --value)" = rc3test || continue
+   type=$(loginctl show-session "$sid" -p Type --value)
+   case "$type" in x11|wayland) found=1;; esac
+ done < <(loginctl --no-legend list-sessions)
+ printf 'NATIVE_GRAPHICAL_READY_WAIT attempt=%s process=%s graphical_session=%s\n' "$attempt" "$running" "$found"
+ if [[ "$running" == 1 && "$found" == 1 ]]; then break; fi
+ sleep 5
+done
 eq "$running" 1
 stage graphical_login_session
-while read -r sid _; do
- test -n "$sid" || continue
- test "$(loginctl show-session "$sid" -p Name --value)" = rc3test || continue
- type=$(loginctl show-session "$sid" -p Type --value)
- printf 'NATIVE_ASSERTION_VALUE graphical_login_session type=%q\n' "$type"
- case "$type" in x11|wayland) found=1;; esac
-done < <(loginctl --no-legend list-sessions)
-eq "${found:-0}" 1
+eq "$found" 1
 stage booted_profile_identity_equal
 same=0; if [[ "$(realpath /run/booted-system)" == "$(realpath /nix/var/nix/profiles/system)" ]]; then same=1; fi
 eq "$same" 1

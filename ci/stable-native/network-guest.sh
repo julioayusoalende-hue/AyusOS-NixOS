@@ -31,8 +31,7 @@ if [ "$phase" = cleanup ]; then
   lpstat -d | grep -F lab-existing
   exit
 fi
-test "$phase" = discover
-uuid="$3"; [[ "$uuid" =~ ^[0-9a-fA-F-]{36}$ ]]
+case "$phase" in discover|setup-only) ;; *) exit 2;; esac
 iface=
 for p in /sys/class/net/*; do if [ "$(cat "$p/address")" = 52:54:00:ab:cd:02 ]; then iface="${p##*/}"; fi; done
 test -n "$iface"
@@ -41,6 +40,12 @@ ip link set "$iface" up
 ip addr replace 192.0.2.2/24 dev "$iface"
 ip -6 addr replace fd42:aa:2027::2/64 dev "$iface" nodad
 test -z "$(ip route show default dev "$iface")"; test -z "$(ip -6 route show default dev "$iface")"
+if [ "$phase" = setup-only ]; then
+  systemctl is-active --quiet firewall.service
+  echo NATIVE_ISOLATED_SMB_TAP_CONFIGURED
+  exit
+fi
+uuid="$3"; [[ "$uuid" =~ ^[0-9a-fA-F-]{36}$ ]]
 systemctl is-active --quiet firewall.service
 systemctl is-active --quiet avahi-daemon.service
 lpstat -r

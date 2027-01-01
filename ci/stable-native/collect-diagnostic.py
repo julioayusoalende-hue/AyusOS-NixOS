@@ -7,6 +7,15 @@ allow={'baseline.json','bios-live.txt','bios-refusal.txt','uefi-plain-live.txt',
        'synthetic-signed/native-printer-remote.txt','synthetic-signed/native-smb.txt','synthetic-signed/native-firewall.json',
        'synthetic-signed/native-power.txt','synthetic-signed/create-feed.txt','synthetic-signed/facts.txt','synthetic-signed/native-upstream-runtime.txt'}
 if src.is_dir():
+    # Deliberately separate partial receipt, never report.json. Derive even
+    # after a later gate failed so actual completed observations survive.
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('lane_report',Path(__file__).with_name('lane-report.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    lane=module.scoped(src)
+    if lane is not None:
+        (src/'native-lane-status.json').write_text(json.dumps(lane,sort_keys=True,indent=2)+'\n')
+        allow.add('native-lane-status.json')
     # Complete native report allowed only if exact status explicitly no
     # pending and individual evidence digest matches. Never manufacture it.
     rp=src/'report.json';status=src/'native-full-status.json'

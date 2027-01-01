@@ -13,8 +13,9 @@ def offline_apps(qa):
     lab=qa.lab
     qa.app('flatpak-offline','RC3_FLATPAK_PREINSTALLED_OFFLINE_PASS')
     selector=r"""p=$(nix-store -qR /run/current-system | grep -E '/[^/]+-python3-[0-9]+\.[0-9]+\.[0-9]+$' | while read -r p; do if test -x "$p/bin/python3"; then echo "$p/bin/python3"; cat >/dev/null; break; fi; done); test -x "$p"; """
-    def runtime(app,phase,marker):
-        return lab.run_guest(selector+f'"$p" {TOOLS_MOUNT}/flatpak-runtime.py {lab.desktop} {app} {phase}',timeout=45,marker=marker)
+    def runtime(app,phase,marker=None,instance=None):
+        if instance is not None and not re.fullmatch(r'[0-9]+',instance):raise ValueError('invalid observed instance')
+        return lab.run_guest(selector+f'"$p" {TOOLS_MOUNT}/flatpak-runtime.py {lab.desktop} {app} {phase}'+(' '+instance if instance is not None else ''),timeout=45,marker=marker)
     for app in ('qbit','writer'):
         runtime(app,'absent','NATIVE_OFFLINE_FLATPAK_ABSENT')
         qa.app('start-'+app);lab.gui()
@@ -35,8 +36,12 @@ def offline_apps(qa):
         if not matches(app,shown):raise ValueError('characteristic UI no longer visible')
         proof=runtime(app,'running','NATIVE_OFFLINE_FLATPAK_RUNNING_IDENTITY')
         print('NATIVE_OFFLINE_FLATPAK_CHARACTERISTIC_UI_PASS',app,flush=True)
+        receipt=[x.split('NATIVE_OFFLINE_FLATPAK_RUNNING_IDENTITY ',1)[1] for x in proof.splitlines() if x.startswith('NATIVE_OFFLINE_FLATPAK_RUNNING_IDENTITY ')]
+        if len(receipt)!=1:raise ValueError('missing exact running instance receipt')
+        instance=json.loads(receipt[0])['instance']
         qa.cleanup_app()
-        end=time.monotonic()+20
+        runtime(app,'close-exact',instance=instance)
+        end=time.monotonic()+30
         while True:
             try:runtime(app,'absent','NATIVE_OFFLINE_FLATPAK_ABSENT');break
             except Exception:

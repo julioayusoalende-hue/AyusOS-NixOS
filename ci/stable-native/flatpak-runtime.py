@@ -27,8 +27,8 @@ def identity(data,app,commit,uid,process_uid):
     return {k:r[k] for k in ('application','instance','pid','child-pid','commit')}
 def run(*a,**kw):return subprocess.run(a,check=True,capture_output=True,text=True,**kw).stdout
 def main():
-    edition,appkey,phase=sys.argv[1:]
-    if edition not in ('kde','xfce') or appkey not in ID or phase not in ('absent','running'):
+    edition,appkey,phase,*extra=sys.argv[1:]
+    if edition not in ('kde','xfce') or appkey not in ID or phase not in ('absent','running','close-exact'):
         raise ValueError('bad fixture command')
     if os.getuid()!=0 or Path('/etc/ayusos/live').exists() or run('systemd-detect-virt').strip() not in ('kvm','qemu'):
         raise ValueError('fixture guard')
@@ -52,7 +52,23 @@ def main():
     def as_user(*a):
         return run('runuser','-u',user.pw_name,'--','env','LC_ALL=C',f'HOME={user.pw_dir}',f'XDG_RUNTIME_DIR=/run/user/{uid}',f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus',*a)
     app=ID[appkey]
+    if phase=='close-exact':
+        if len(extra)!=1 or not re.fullmatch(r'[0-9]+',extra[0]):raise ValueError('bad exact instance')
+    elif extra:raise ValueError('unexpected argument')
     data=rows(as_user('flatpak','ps','--json','--columns=application,instance,pid,child-pid,commit'))
+    if phase=='close-exact':
+        found=[r for r in data if r.get('application')==app]
+        if not found:
+            print('NATIVE_OFFLINE_FLATPAK_ALREADY_ABSENT',app)
+            return
+        if len(found)!=1 or found[0].get('instance')!=extra[0]:
+            raise ValueError('refuse close of unexpected instance')
+        # After graceful window and launcher stop, qBittorrent may remain
+        # in tray. Only kill the exact previously observed instance through
+        # Flatpak's own user harness. No broad pkill or other app intervention.
+        as_user('flatpak','kill',extra[0])
+        print('NATIVE_OFFLINE_FLATPAK_EXACT_INSTANCE_STOP_REQUESTED',app,extra[0])
+        return
     if phase=='absent':
         if any(r.get('application')==app for r in data):raise ValueError('preexisting or unclosed exact app')
         print('NATIVE_OFFLINE_FLATPAK_ABSENT',app)

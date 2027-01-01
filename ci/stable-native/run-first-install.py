@@ -15,6 +15,7 @@ def main():
         p.add_argument('--'+name,required=True)
     p.add_argument('--signed-sublab',action='store_true')
     p.add_argument('--full-gate',action='store_true')
+    p.add_argument('--diagnostic-scope',choices=('full','signed-core','gui'),default='full')
     a=p.parse_args()
     if a.profile not in ('kde','xfce') or a.lane!='first-stable':raise ValueError('baseline first stable only')
     if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise ValueError('disposable hosted runner only')
@@ -23,6 +24,7 @@ def main():
         if not out.is_dir() or any(out.iterdir()):raise ValueError('nonempty output')
     else:out.mkdir(mode=0o700,parents=True)
     if a.full_gate and not a.signed_sublab:raise ValueError('full gate requires native signed sublab')
+    if a.diagnostic_scope!='full' and (not a.signed_sublab or a.full_gate):raise ValueError('separate lane cannot issue full report')
     source=Path(a.source).resolve();iso=Path(a.iso).resolve()
     remote_source_commit=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
     if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()!='ec861e110633bdf9319ceb9c25671a51bd6a061e':
@@ -61,7 +63,7 @@ def main():
     sys.path.insert(0,str(gen))
     from rc3_vm import Lab,Calamares,TOOLS_MOUNT
     report=dict(status='INCOMPLETE_ACTUAL_FIRST_INSTALL_BASELINE_ONLY_NOT_RELEASE',identity=a.identity,
-        source=remote_source_commit,profile=a.profile,artifactSha256=a.artifact_sha,lockSha256=a.lock_sha,installedLockSha256=installed_lock_sha,initialSourceState=initial_triple,observations={})
+        source=remote_source_commit,profile=a.profile,scope=a.diagnostic_scope,artifactSha256=a.artifact_sha,lockSha256=a.lock_sha,installedLockSha256=installed_lock_sha,initialSourceState=initial_triple,observations={})
     def save(): (out/'baseline.json').write_text(json.dumps(report,indent=2)+'\n')
     def phase(lab,label,fw,variant,mode,markers):
         text=lab.run_guest(f"bash {TOOLS_MOUNT}/validate-installed.sh {a.profile} {fw} {mode} {installed_lock_sha} {cfgsha} {initial_triple['nixpkgsSha256']} {initial_triple['managedSha256']} {initial_triple['sourceSha256']} {variant}",timeout=400,check=False)
@@ -69,7 +71,8 @@ def main():
         path=out/f'{label}-{mode}.txt';path.write_text(text)
         report['observations'][label+'-'+mode]=dict(sha256=sha(path),markers=markers);save()
     save()
-    for label,fw,variant in (('bios','bios','refuse'),('uefi-plain','uefi','plain'),('uefi','uefi','encrypted')):
+    variants=(('bios','bios','refuse'),('uefi-plain','uefi','plain'),('uefi','uefi','encrypted')) if a.diagnostic_scope=='full' else (('uefi','uefi','encrypted'),)
+    for label,fw,variant in variants:
         lab=Lab(iso,a.profile,out/label,tools,expected_sha=a.artifact_sha,memory=6144,firmware=fw,encrypted=variant=='encrypted')
         ui=Calamares(lab)
         try:
@@ -119,35 +122,56 @@ def main():
                     detail=fn()
                     appchecks[name]={'status':'actual','detail':str(detail)[:500]}
                     (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
-                flatpak_spec=importlib.util.spec_from_file_location('flatpak_ui',h/'flatpak_ui.py')
-                flatpak_ui=importlib.util.module_from_spec(flatpak_spec);flatpak_spec.loader.exec_module(flatpak_ui)
-                observe('offline_flatpaks',lambda:flatpak_ui.offline_apps(qa))
-                observe('avatar_initial',qa.initial_avatar)
-                observe('avatar_native_selection',qa.avatar_selection)
-                if a.profile=='kde':
-                    observe('panel_shortcuts',qa.panel)
-                    # Independent animation runtime gate remains mandatory.
-                    # If VM cannot verify the effect, retain explicit status
-                    # and continue unrelated printing/signed transaction QA.
-                    kwin_spec=importlib.util.spec_from_file_location('kwin_runtime',h/'kwin_runtime.py')
-                    kwin=importlib.util.module_from_spec(kwin_spec);kwin_spec.loader.exec_module(kwin)
-                    appchecks['animation_theme_runtime']=kwin.observe(qa)
-                    (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
-                    print('NATIVE_KWIN_ANIMATION_GATE',appchecks['animation_theme_runtime']['status'],flush=True)
-                else:
-                    observe('panel_shortcuts',lambda:qa.app('desktop','RC3_XFCE_NATIVE_PANEL_DEFAULTS_PASS'))
-                observe('original_wallpaper_and_theme',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} defaults',marker='NATIVE_BRANDING_DEFAULT_ACTIVE_ORIGINAL_PAIR_THEME_PASS'))
-                observe('hp_native',qa.hp)
-                observe('office_pdf',lambda:qa.app('office','RC3_OFFICE_PDF_PASS'))
-                def scan():
-                    qa.app('scanner','RC3_NATIVE_SANE_VIRTUAL_SCAN_PASS');lab.gui()
-                    lab.wait_text(r'escan|scan',timeout=90,tag='native-scanner-entry');qa.cleanup_app()
-                observe('scan_native',scan)
-                def thunderbird():
-                    qa.app('start-thunderbird');lab.gui()
-                    lab.wait_text(r'correo|cuenta|configura',timeout=120,tag='native-thunderbird-es')
-                    qa.app('thunderbird-check','RC3_THUNDERBIRD_LANGPACK_ACTIVE_PASS');qa.cleanup_app()
-                observe('thunderbird_native',thunderbird)
+                if a.diagnostic_scope!='signed-core':
+                    flatpak_spec=importlib.util.spec_from_file_location('flatpak_ui',h/'flatpak_ui.py')
+                    flatpak_ui=importlib.util.module_from_spec(flatpak_spec);flatpak_spec.loader.exec_module(flatpak_ui)
+                    observe('offline_flatpaks',lambda:flatpak_ui.offline_apps(qa))
+                    observe('avatar_initial',qa.initial_avatar)
+                    observe('avatar_native_selection',qa.avatar_selection)
+                    if a.profile=='kde':
+                        observe('panel_shortcuts',qa.panel)
+                        # Independent animation runtime gate remains mandatory.
+                        # If VM cannot verify the effect, retain explicit status
+                        # and continue unrelated printing/signed transaction QA.
+                        kwin_spec=importlib.util.spec_from_file_location('kwin_runtime',h/'kwin_runtime.py')
+                        kwin=importlib.util.module_from_spec(kwin_spec);kwin_spec.loader.exec_module(kwin)
+                        appchecks['animation_theme_runtime']=kwin.observe(qa)
+                        (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
+                        print('NATIVE_KWIN_ANIMATION_GATE',appchecks['animation_theme_runtime']['status'],flush=True)
+                    else:
+                        observe('panel_shortcuts',lambda:qa.app('desktop','RC3_XFCE_NATIVE_PANEL_DEFAULTS_PASS'))
+                    observe('original_wallpaper_and_theme',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} defaults',marker='NATIVE_BRANDING_DEFAULT_ACTIVE_ORIGINAL_PAIR_THEME_PASS'))
+                    observe('hp_native',qa.hp)
+                    observe('office_pdf',lambda:qa.app('office','RC3_OFFICE_PDF_PASS'))
+                    def scan():
+                        qa.app('scanner','RC3_NATIVE_SANE_VIRTUAL_SCAN_PASS');lab.gui()
+                        lab.wait_text(r'escan|scan',timeout=90,tag='native-scanner-entry');qa.cleanup_app()
+                    observe('scan_native',scan)
+                    def thunderbird():
+                        qa.app('start-thunderbird');lab.gui()
+                        lab.wait_text(r'correo|cuenta|configura',timeout=120,tag='native-thunderbird-es')
+                        qa.app('thunderbird-check','RC3_THUNDERBIRD_LANGPACK_ACTIVE_PASS');qa.cleanup_app()
+                    observe('thunderbird_native',thunderbird)
+                if a.diagnostic_scope=='signed-core':
+                    # Actual account service change in the disposable account,
+                    # independent of GUI gallery which is mandatory in GUI lane.
+                    def core_avatar():
+                        command="""u=$(id -u rc3test); runuser -u rc3test -- env HOME=/home/rc3test XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus busctl --system call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$u" org.freedesktop.Accounts.User SetIconFile s "/run/current-system/sw/share/plasma/avatars/AyusOS Hacker.png" """
+                        lab.run_guest(command)
+                        import io
+                        from PIL import Image,ImageChops,ImageStat
+                        digest,data=qa.icon_data()
+                        actual=Image.open(io.BytesIO(data)).convert('RGBA')
+                        ref=Image.open(source/'assets/avatars/AyusOS Hacker.png').convert('RGBA').resize(actual.size,Image.Resampling.LANCZOS)
+                        if min(actual.size)<200 or max(ImageStat.Stat(ImageChops.difference(actual,ref)).mean)>8:raise ValueError('core avatar bytes/pixels')
+                        qa.avatar_sha=digest
+                        qa.target('avatar-reregister');assert qa.icon_data()[0]==digest
+                        return 'Actual synthetic account avatar selected via AccountsService and re-registration preserves source artwork'
+                    try:observe('core_avatar_custom',core_avatar)
+                    except Exception as e:
+                        if hasattr(qa,'avatar_sha'):del qa.avatar_sha
+                        appchecks['core_avatar_custom']={'status':'failed','detail':str(e)[:500]}
+                        (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
                 observe('custom_wallpaper',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} customize',marker='NATIVE_CUSTOM_WALLPAPER_SET'))
                 observe('custom_desktop_preferences',lambda:qa.app('desktop-customize','RC3_SYNTHETIC_USER_DESKTOP_PREFERENCES_SET'))
                 report['observations']['actual-brand-apps-and-customization']={'status':'NATIVE_OBSERVED_SUBDIAGNOSTIC','sha256':sha(out/'native-app-checks.json')};save()
@@ -161,11 +185,18 @@ def main():
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+                network=h/'network-lab.sh'
                 try:
-                    startup=subprocess.run(['bash',str(h/'network-lab.sh'),'start'],check=True,capture_output=True,text=True,timeout=430)
-                    (out/'network-server-ready.txt').write_text(startup.stdout)
-                    lab.native_network_tap=True
-                    module.native(lab,ui,out/'synthetic-signed',qa=qa,network=h/'network-lab.sh')
+                    try:
+                        startup=subprocess.run(['bash',str(network),'start'],check=True,capture_output=True,text=True,timeout=430)
+                        (out/'network-server-ready.txt').write_text(startup.stdout)
+                        lab.native_network_tap=True
+                    except Exception as e:
+                        if a.diagnostic_scope!='signed-core':raise
+                        report['observations']['network-startup-failed']={'status':'failed','detail':str(e)[:500]};save()
+                        lab.native_network_tap=False
+                        network=None
+                    module.native(lab,ui,out/'synthetic-signed',qa=qa,network=network,scope=a.diagnostic_scope)
                 finally:
                     subprocess.run(['bash',str(h/'network-lab.sh'),'cleanup'],check=True,timeout=90)
                 report['observations']['signed-sublab']=dict(sha256=sha(out/'synthetic-signed/signed-sublab.json'));save()
@@ -173,6 +204,13 @@ def main():
         finally:
             if lab.proc is not None:lab.stop(force=True)
     assert sha(iso)==a.artifact_sha
+    if a.diagnostic_scope!='full':
+        # Only partial scoped report. Aggregate is a distinct reviewed
+        # operation using exact independently retrieved evidence artifacts.
+        report['status']='SCOPED_NATIVE_COMPLETED_NOT_RELEASE'
+        save()
+        print('SCOPED_NATIVE_COMPLETED_NOT_RELEASE',a.diagnostic_scope,a.profile,a.artifact_sha)
+        return
     if a.full_gate:
         import importlib.util
         spec=importlib.util.spec_from_file_location('report',h/'native-report.py')

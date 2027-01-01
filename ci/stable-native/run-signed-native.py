@@ -18,38 +18,49 @@ def exact_managed_state(observed,states,source_seq,boot_seq,selected_seq,paths_s
     assert observed['bootedCatalogueSha256']==states[boot_seq]['sourceSha256'],('booted catalogue mismatch',boot_seq)
     assert observed['selectedCatalogueSha256']==states[selected_seq]['sourceSha256'],('selected catalogue mismatch',selected_seq)
 
-def native(lab,ui,out,qa=None,network=None):
+def native(lab,ui,out,qa=None,network=None,scope='full'):
+    if scope not in ('full','signed-core','gui'):raise ValueError('invalid native scope')
     out=Path(out);out.mkdir(exist_ok=False);stage={};observations=[]
-    def save(): (out/'signed-sublab.json').write_text(json.dumps(dict(status='SYNTHETIC_LAB_NOT_RELEASE',gates=stage,observations=observations),indent=2)+'\n')
+    def save(): (out/'signed-sublab.json').write_text(json.dumps(dict(status='SYNTHETIC_LAB_NOT_RELEASE',scope=scope,gates=stage,observations=observations),indent=2)+'\n')
+    save()
     def phase(name,marker=None,timeout=300):
         text=lab.run_guest(RUNNER+f'"$p" {TOOLS_MOUNT}/signed-lab.py {name}',marker=marker,timeout=timeout)
-        (out/(name+'.txt')).write_text(text);observations.append(dict(kind='phase',name=name,guestExit=lab.last_guest_rc,observedSha256=hashlib.sha256(text.encode()).hexdigest()));return text
+        (out/(name+'.txt')).write_text(text);observations.append(dict(kind='phase',name=name,guestExit=lab.last_guest_rc,observedSha256=hashlib.sha256(text.encode()).hexdigest()));save();return text
     def cmd(c,timeout=180,check=True):
         t=lab.run_guest(c,timeout=timeout,check=check)
-        observations.append(dict(kind='guest-command',commandSha256=hashlib.sha256(c.encode()).hexdigest(),guestExit=lab.last_guest_rc,observedSha256=hashlib.sha256(t.encode()).hexdigest()))
+        observations.append(dict(kind='guest-command',commandSha256=hashlib.sha256(c.encode()).hexdigest(),guestExit=lab.last_guest_rc,observedSha256=hashlib.sha256(t.encode()).hexdigest()));save()
         return t
     def boot():lab.start('installed',online=True);ui.unlock_and_login();lab.enter_root_tty(installed=True);lab.gui()
     def network_observe():
         if network is None or qa is None:raise RuntimeError('installed network sublab missing')
-        uuid=subprocess.check_output(['bash',str(network),'uuid'],text=True).strip()
-        assert re.fullmatch(r'[0-9a-fA-F-]{36}',uuid)
-        text=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} discover {uuid}',timeout=800)
-        assert 'NATIVE_INSTALLED_DUAL_STACK_DISCOVERY_AND_TWO_LOCAL_COMPLETED_PRINTS_PASS' in text
-        remote=subprocess.check_output(['bash',str(network),'verify-printed'],text=True,timeout=250)
-        assert 'NATIVE_ACTUAL_REMOTE_TWO_PRINT_JOBS_COMPLETED_PASS' in remote
-        (out/'native-printer-remote.txt').write_text(text+remote)
-        cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} cleanup')
-        # Real graphical authenticated SMB share and byte-exact copy.
-        qa.app('smb-start');lab.gui()
-        if lab.desktop=='xfce':
-            lab.wait_text(r'autenticacion requerida|introduzca la contrasena|password',timeout=50,tag='native-smb-auth')
-            lab.key('ctrl-a');lab.type_text('WORKGROUP');lab.key('tab');lab.type_text('rc3-share-only');lab.key('ret')
-        lab.wait_text(r'rc3.?smb',timeout=100,tag='native-smb-share')
-        lab.key('esc');lab.key('ctrl-a');lab.key('ctrl-c');lab.key('ctrl-l');lab.type_text('/home/rc3test');lab.key('ret')
-        time.sleep(3);lab.key('esc');lab.key('ctrl-v');time.sleep(3)
-        lab.screen('native-smb-copy')
-        text=qa.app('smb-check','RC3_AUTHENTICATED_SMB_COPY_SHA256_PASS')
-        (out/'native-smb.txt').write_text(text);qa.cleanup_app()
+        if scope in ('full','signed-core'):
+            uuid=subprocess.check_output(['bash',str(network),'uuid'],text=True).strip()
+            assert re.fullmatch(r'[0-9a-fA-F-]{36}',uuid)
+            text=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} discover {uuid}',timeout=800)
+            assert 'NATIVE_INSTALLED_DUAL_STACK_DISCOVERY_AND_TWO_LOCAL_COMPLETED_PRINTS_PASS' in text
+            remote=subprocess.check_output(['bash',str(network),'verify-printed'],text=True,timeout=250)
+            assert 'NATIVE_ACTUAL_REMOTE_TWO_PRINT_JOBS_COMPLETED_PASS' in remote
+            (out/'native-printer-remote.txt').write_text(text+remote)
+            cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} cleanup')
+            stage['actual_installed_network_print']='actual';save()
+        else:
+            cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} setup-only')
+        if scope in ('full','gui'):
+            # Real graphical authenticated SMB share and byte-exact copy.
+            qa.app('smb-start');lab.gui()
+            if lab.desktop=='xfce':
+                lab.wait_text(r'autenticacion requerida|introduzca la contrasena|password',timeout=50,tag='native-smb-auth')
+                lab.key('ctrl-a');lab.type_text('WORKGROUP');lab.key('tab');lab.type_text('rc3-share-only');lab.key('ret')
+            lab.wait_text(r'rc3.?smb',timeout=100,tag='native-smb-share')
+            lab.key('esc');lab.key('ctrl-a');lab.key('ctrl-c');lab.key('ctrl-l');lab.type_text('/home/rc3test');lab.key('ret')
+            time.sleep(3);lab.key('esc');lab.key('ctrl-v');time.sleep(3)
+            lab.screen('native-smb-copy')
+            text=qa.app('smb-check','RC3_AUTHENTICATED_SMB_COPY_SHA256_PASS')
+            (out/'native-smb.txt').write_text(text);qa.cleanup_app()
+            stage['actual_installed_authenticated_smb']='actual';save()
+        if scope=='gui':
+            lab.native_network_tap=False
+            return
         inbound=subprocess.check_output(['bash',str(network),'inbound'],text=True,timeout=30)
         assert 'NATIVE_ISOLATED_REMOTE_CLIENT_CANNOT_REACH_CUPS_SMB_SERVERS' in inbound
         subprocess.run(['bash',str(network),'stop-services'],check=True,timeout=30)
@@ -73,18 +84,20 @@ def native(lab,ui,out,qa=None,network=None):
         # No TAP on the next boot. Existing queue must still survive each
         # genuine update generation (the server remains isolated until cleanup).
         lab.native_network_tap=False
-        stage['actual_installed_network_print_and_smb']='actual';save()
+        if scope=='full':stage['actual_installed_network_print_and_smb']='actual';save()
     def preserve_desktop():
         if qa is not None:
-            qa.avatar_persist()
-            stage['native_avatar_preserved_after_boot']='actual';save()
+            if scope in ('full','gui') or hasattr(qa,'avatar_sha'):
+                qa.avatar_persist()
+                stage['native_avatar_preserved_after_boot']='actual';save()
             qa.app('desktop-persist','RC3_DESKTOP_USER_PREFERENCES_PERSIST_PASS')
             cmd(f'bash {TOOLS_MOUNT}/brand-runtime.sh {lab.desktop} preserve',timeout=90)
             stage['native_desktop_wallpaper_preserved_after_boot']='actual';save()
             lab.gui();lab.screen('native-synthetic-brand-preserved')
-        if 'actual_installed_network_print_and_smb' in stage:
+        if stage.get('actual_installed_network_print')=='actual':
             text=cmd(f'bash {TOOLS_MOUNT}/network-guest.sh {lab.desktop} preserve')
             assert 'NATIVE_EXISTING_PRINTER_QUEUE_AND_LOCAL_FIREWALL_PRESERVED' in text
+            stage['native_existing_printer_queue_preserved_after_boot']='actual';save()
     def reboot():lab.shutdown_guest(timeout=150);boot();preserve_desktop()
     def serve(mode='serve'):
         assert mode in ('serve','serve-truncated','serve-untrusted')
@@ -145,10 +158,29 @@ def native(lab,ui,out,qa=None,network=None):
         # Actual cleanup service should SKIP due protected journal and roots.
         # A newly added unrooted store file detects an unintended real GC.
         cmd('echo synthetic-gc-guard > /tmp/ayusos-unrooted; p=$(nix-store --add /tmp/ayusos-unrooted); test -e "$p"; systemctl start ayusos-cleanup.service; test -e "$p"; test -s /var/lib/ayusos/stable-protected.json; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate',timeout=500)
-    boot();preserve_desktop();network_observe()
-    if qa is not None:
+    boot();preserve_desktop()
+    if scope=='signed-core':
+        # Network fixture failure does not certify printing or firewall.
+        # Record it and continue independent signed localhost QA. No TAP
+        # on next boot, no partial printing claim reused as a whole gate.
+        try:
+            network_observe()
+        except Exception as e:
+            stage['actual_installed_inbound_closed_link_scoped_firewall']='failed'
+            if stage.get('actual_installed_network_print')!='actual':stage['actual_installed_network_print']='failed'
+            observations.append(dict(kind='network-failure',detail=str(e)[:500]));save()
+            lab.native_network_tap=False
+    else:
+        network_observe()
+    if qa is not None and scope in ('full','gui'):
         qa.bazaar_install();qa.bazaar_remove();qa.cleanup_app()
         stage['native_bazaar_gui_install_remove']='actual';save()
+    if scope=='gui':
+        lab.shutdown_guest(timeout=150)
+        lab.verify_secondary('gui-final')
+        stage['actual_final_secondary_disk_unchanged']='actual';save()
+        print('NATIVE_GUI_SUBLAB_FINISHED_NOT_RELEASE')
+        return
     prepared_fixture=phase('prepare','SYNTHETIC_DISTINCT_TRUST_GENERATION_PREPARED_NO_REBOOT',timeout=4000)
     assert 'NATIVE_SYNTHETIC_IDENTITY_EXACT_NIX_EVAL_PASS' in prepared_fixture
     reboot()
