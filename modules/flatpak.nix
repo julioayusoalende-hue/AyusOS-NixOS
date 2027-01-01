@@ -40,7 +40,8 @@ in {
     unitConfig.ConditionACPower = true;
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${flatpakSystem}/bin/ayusos-flatpak-system";
+      StateDirectory = "ayusos";
+      ExecStart = "${pkgs.util-linux}/bin/flock -w 300 /var/lib/ayusos/maintenance.lock ${flatpakSystem}/bin/ayusos-flatpak-system";
       Nice = 15;
       IOSchedulingClass = "idle";
     };

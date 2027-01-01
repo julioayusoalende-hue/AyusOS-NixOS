@@ -12,6 +12,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -22,6 +23,7 @@ import uuid
 NOTICE = Path("/var/lib/ayusos/update-notice.json")
 MAX_BYTES = 4096
 STATUSES = frozenset({"pending", "current", "available", "prepared-for-boot", "applied", "error"})
+STABLE_STATUSES = STATUSES | {"major-review-required", "rollback-held"}
 TITLE = "AyusOS · Actualizaciones"
 ICON = "system-software-update"
 REBOOT_LABEL = "Reiniciar ahora"
@@ -77,14 +79,14 @@ def _json(data):
     return json.loads(data, object_pairs_hook=_unique_object)
 
 
-def parse_notice(data: bytes) -> Notice:
+def parse_notice(data: bytes, *, stable=False) -> Notice:
     if not data or len(data) > MAX_BYTES:
         raise ValueError("invalid size")
     obj = _json(data)
     required = {"status", "checkedAt", "rebootNeeded", "bootId"}
     if type(obj) is not dict or not required <= obj.keys() or not obj.keys() <= required | {"sequence", "rebootSequence", "rebootTarget"}:
         raise ValueError("invalid schema")
-    if type(obj["status"]) is not str or obj["status"] not in STATUSES:
+    if type(obj["status"]) is not str or obj["status"] not in (STABLE_STATUSES if stable else STATUSES):
         raise ValueError("invalid status")
     if not _positive_int(obj["checkedAt"]) or type(obj["rebootNeeded"]) is not bool:
         raise ValueError("invalid time or flag")
@@ -95,6 +97,8 @@ def parse_notice(data: bytes) -> Notice:
             or obj["rebootNeeded"] != ("rebootTarget" in obj)
             or (obj["rebootNeeded"] and not _target_digest(obj["rebootTarget"]))):
         raise ValueError("missing/inconsistent reboot identity")
+    if obj["status"] in {"major-review-required", "rollback-held"} and obj["rebootNeeded"]:
+        raise ValueError("review/rollback cannot request restart")
     if type(obj["bootId"]) is not str or str(uuid.UUID(obj["bootId"])) != obj["bootId"]:
         raise ValueError("invalid boot identity")
     return Notice(obj["status"], obj["checkedAt"], obj.get("sequence"), obj["rebootNeeded"],
@@ -111,7 +115,7 @@ def _read_fd(fd, size_limit=MAX_BYTES):
     raise ValueError("status too large")
 
 
-def read_notice(path=NOTICE, owner=0) -> Notice | None:
+def read_notice(path=NOTICE, owner=0, *, stable=False) -> Notice | None:
     """Reject non-root, writable, symlink, device, oversized and invalid data."""
     dirfd = fd = None
     try:
@@ -124,7 +128,7 @@ def read_notice(path=NOTICE, owner=0) -> Notice | None:
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner
                 or stat.S_IMODE(info.st_mode) != 0o644 or not 0 < info.st_size <= MAX_BYTES):
             return None
-        return parse_notice(_read_fd(fd))
+        return parse_notice(_read_fd(fd), stable=stable)
     except (OSError, ValueError, UnicodeError, RecursionError):
         return None
     finally:
@@ -134,14 +138,14 @@ def read_notice(path=NOTICE, owner=0) -> Notice | None:
             os.close(dirfd)
 
 
-def state_path():
+def state_path(stable_id=None):
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     if not base.is_absolute():
         base = Path.home() / ".local/state"
-    return base / "ayusos/update-notifications.json"
+    return base / ("ayusos/update-notifications-stable-"+stable_id+".json" if stable_id else "ayusos/update-notifications.json")
 
 
-def read_seen(path) -> Seen:
+def read_seen(path, *, stable=False) -> Seen:
     fd = None
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -152,7 +156,7 @@ def read_seen(path) -> Seen:
         obj = _json(_read_fd(fd))
         if (type(obj) is not dict or set(obj) not in ({"status", "sequence", "rebootSequence"},
                                                      {"status", "sequence", "rebootSequence", "rebootTarget"})
-                or (obj["status"] is not None and (type(obj["status"]) is not str or obj["status"] not in STATUSES))
+                or (obj["status"] is not None and (type(obj["status"]) is not str or obj["status"] not in (STABLE_STATUSES if stable else STATUSES)))
                 or any(obj[key] is not None and not _positive_int(obj[key]) for key in ("sequence", "rebootSequence"))
                 or (obj.get("rebootTarget") is not None and not _target_digest(obj["rebootTarget"]))):
             return Seen()
@@ -190,23 +194,28 @@ MESSAGES = {
     "applied": ("Actualización aplicada", "El sistema ha aplicado una actualización validada."),
     "error": ("Comprobación de actualizaciones incompleta", "No se pudo completar la comprobación o preparación. AyusOS volverá a comprobarlo."),
 }
+STABLE_MESSAGES = dict(MESSAGES, **{
+    "major-review-required": ("Nueva versión mayor pendiente de revisión", "AyusOS revisará esta versión de NixOS antes de ofrecer una migración. No se instalará automáticamente."),
+    "rollback-held": ("Generación anterior conservada", "Se ha arrancado una generación anterior. AyusOS no volverá a preparar automáticamente la actualización."),
+})
 REBOOT_BODY = "Guarda tu trabajo y reinicia cuando te venga bien. No se reiniciará automáticamente."
 STATUS_MENU = "Puedes consultar el estado y solicitar el reinicio en el menú «AyusOS · Actualizaciones»."
 
 
-def next_event(notice: Notice, seen: Seen) -> tuple[Event | None, Seen]:
+def next_event(notice: Notice, seen: Seen, *, stable=False) -> tuple[Event | None, Seen]:
     """Dedup independently by signed update event and prepared generation."""
     new_reboot = notice.reboot_needed and (seen.reboot_sequence, seen.reboot_target) != (notice.reboot_sequence, notice.reboot_target)
     # Do not repeatedly announce an ongoing error, and don't disturb users
     # merely because an unapproved (pending) signed notice was renewed.
     new_status = notice.status != seen.status or (notice.status != "error" and notice.sequence != seen.sequence)
-    title, body = MESSAGES[notice.status]
+    messages = STABLE_MESSAGES if stable else MESSAGES
+    title, body = messages[notice.status]
     result = None
     if new_reboot:
         if notice.status != "prepared-for-boot":
             body += " Hay una generación anterior preparada para arrancar."
         result = Event("Reinicio pendiente", body + " " + REBOOT_BODY, notice.reboot_sequence, notice.reboot_target)
-    elif new_status and notice.status in {"available", "applied", "error"}:
+    elif new_status and notice.status in ({"available", "applied", "error", "major-review-required", "rollback-held"} if stable else {"available", "applied", "error"}):
         if notice.reboot_needed:
             body += " Sigue habiendo un reinicio pendiente; " + STATUS_MENU
         result = Event(title, body)
@@ -421,10 +430,11 @@ class Transport:
 
 class Watcher:
     def __init__(self, transport, seen_path, read=read_notice, prepared=generation_pending,
-                 current_boot=notice_from_this_boot):
+                 current_boot=notice_from_this_boot, stable=False):
+        self.stable=stable
         self.transport, self.path, self.read, self.prepared = transport, seen_path, read, prepared
         self.current_boot = current_boot
-        self.seen = read_seen(seen_path)
+        self.seen = read_seen(seen_path, stable=stable)
 
     def poll(self):
         notice = self.read()
@@ -437,7 +447,7 @@ class Watcher:
             self.transport.close_stale(None)
             return
         self.transport.close_stale((notice.reboot_sequence, notice.reboot_target) if notice.reboot_needed else None)
-        event, updated = next_event(notice, self.seen)
+        event, updated = next_event(notice, self.seen, stable=self.stable)
         if event is not None:
             self.transport.send(event)  # Only mark delivered after D-Bus success.
         if updated != self.seen:
@@ -449,7 +459,7 @@ class Watcher:
                 pass
 
 
-def run_watch():
+def run_watch(stable_id=None, reader=read_notice):
     from gi.repository import GLib
     from backup_notice import poll_backup_notice
     missing_sessions = 0
@@ -463,7 +473,7 @@ def run_watch():
         if confirmation is not None and confirmation.poll() is None:
             return
         try:
-            confirmation = subprocess.Popen([sys.executable, __file__, "--restart", str(seq), target])
+            confirmation = subprocess.Popen([sys.executable, __file__, *(["--stable"] if stable_id else []), "--restart", str(seq), target])
         except OSError:
             pass
 
@@ -483,7 +493,7 @@ def run_watch():
                 try:
                     if transport is None or transport.bus.is_closed():
                         transport = Transport(on_action)
-                        watcher = Watcher(transport, state_path())
+                        watcher = Watcher(transport, state_path(stable_id), read=reader, stable=bool(stable_id))
                     watcher.poll()
                 except GLib.Error:
                     # No daemon yet or temporary D-Bus failure; retry later.
@@ -508,8 +518,26 @@ def run_watch():
     loop.run()
 
 
+def stable_notice_id(etc=Path("/etc/ayusos")):
+    # Stable user-session path selection is explicitly guarded by the
+    # installed identity. Never interpret a stale RC notice as stable.
+    try:
+        if (etc/"testing-channel.json").exists() or not (etc/"stable-channel.json").is_file():
+            return None
+        obj=_json((etc/"release-identity.json").read_bytes())
+        if (set(obj)=={"product","id","kind","nixosRelease","updateChannel"}
+                and obj["product"]=="AyusOS-NixOS" and obj["kind"]=="stable"
+                and obj["updateChannel"]=="STABLE" and isinstance(obj["id"],str)
+                and re.fullmatch(r"[1-9][0-9]*\.[0-9]+(?:\.[0-9]+)?-STABLE",obj["id"])):
+            return obj["id"]
+    except (OSError,ValueError,TypeError):
+        pass
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--stable", action="store_true")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--watch", action="store_true")
     group.add_argument("--status", action="store_true")
@@ -518,17 +546,21 @@ def main():
     if (os.getuid() == 0 or Path("/etc/ayusos/live").exists()
             or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
         return
+    stable_id=stable_notice_id() if args.stable else None
+    if args.stable and not stable_id:
+        return
+    reader = (lambda: read_notice(NOTICE.parent/("update-notice-stable-"+stable_id+".json"),stable=True)) if stable_id else read_notice
     if args.watch:
         lock = acquire_lock("ayusos-update-watch.lock")
         if lock is not None:
             try:
-                run_watch()
+                run_watch(stable_id,reader)
             finally:
                 os.close(lock)
         return
     if not graphical_session().active:
         return
-    notice = read_notice()
+    notice = reader()
     if args.restart is not None:
         try:
             expected = int(args.restart[0])
@@ -544,13 +576,13 @@ def main():
         elif notice.reboot_needed:
             show_info("La generación preparada ya no coincide con el perfil del sistema o ya está arrancada. No se ofrecerá el reinicio hasta una nueva comprobación.")
         else:
-            title, body = MESSAGES[notice.status]
+            title, body = (STABLE_MESSAGES if stable_id else MESSAGES)[notice.status]
             show_info(title + "\n\n" + body)
         return
     lock = acquire_lock("ayusos-update-reboot.lock")
     if lock is not None:
         try:
-            reboot_request(expected, expected_target)
+            reboot_request(expected, expected_target, read=reader)
         finally:
             os.close(lock)
 

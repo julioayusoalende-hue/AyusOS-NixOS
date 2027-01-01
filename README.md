@@ -3,7 +3,7 @@
 Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
 instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
 
-**RC4 DEVELOPMENT: candidata interna, sin publicar y no estable.** La última versión pública es **RC3 TESTING**. [ISO RC3](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC3-TESTING). Esta rama integra avatares originales de Rolling, HP Device Manager libre y correcciones de Plasma, con la misma revisión de Nixpkgs. El canal permanece desactivado; no sustituye ni actualiza automáticamente RC3. [Estado y alcance](docs/RC4-DEVELOPMENT.md).
+**1.0-STABLE: candidata privada de desarrollo, aún no publicada.** Base RC4 exacta con corrección de impresión, canal estable independiente configurado en la instalación y gates nativos pendientes. No sustituye RC4 TESTING ni habilita una actualización desde RC4. [Plan estable](docs/FIRST-STABLE-CANDIDATE.md).
 
 **ISO completas de RC2 TESTING en SourceForge:** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC2/AyusOS-NixOS-RC2-TESTING-xfce.iso.sha256). [Verificación de las imágenes RC2](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52799184985).
 

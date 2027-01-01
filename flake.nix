@@ -103,6 +103,11 @@ CONF
           AYUSOS_REQUIRE_NATIVE_KCONFIG=1 python source/tests/test_dolphin_defaults.py
           python source/tests/test_factory_reset.py
           python source/tests/test_update.py
+          python source/tests/test_stable_policy.py
+          python -m unittest discover -s source/tests -p "test_stable_coordinator.py"
+          python -m unittest discover -s source/tests -p "test_stable_transaction_fixture.py"
+          python -m unittest discover -s source/tests -p "test_stable_files*.py"
+          python -m unittest discover -s source/tests -p "test_stable_gui.py"
           python source/tests/test_rc2_evidence.py
           python source/tests/test_update_notifications.py
           AYUSOS_REQUIRE_NATIVE_RESTIC=1 python source/tests/test_backup.py
@@ -110,7 +115,7 @@ CONF
           touch $out
         '';
       update-tool = let
-        command = (installed "xfce").config.systemd.services.ayusos-update.serviceConfig.ExecStart;
+        command = (installed "xfce").config.systemd.services.ayusos-stable-update.serviceConfig.ExecStart;
       in pkgs.runCommand "ayusos-update-tool" {} ''
         test -x ${command}
         touch "$out"
@@ -182,21 +187,29 @@ CONF
           assert !(builtins.elem "ayusos-install-default-flatpaks" (map nixpkgs.lib.getName self.nixosConfigurations."ayusos-${desktop}".config.environment.systemPackages));
           assert cfg.systemd.services.ayusos-default-flatpaks.serviceConfig.RestartSec == "5min";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-default-flatpaks);
-          # RC4 DEVELOPMENT is disconnected from every testing/production channel.
-          assert !cfg.ayusos.maintenance.autoApply;
+          # First stable candidate, separate signed stable feed on installed targets only.
+          assert cfg.ayusos.maintenance.autoApply;
+          assert cfg.environment.etc ? "ayusos/stable-channel.json";
+          assert cfg.environment.etc ? "ayusos/stable-update-public.pem";
+          assert cfg.environment.etc ? "ayusos/stable-managed-source.json";
+          assert (builtins.fromJSON cfg.environment.etc."ayusos/stable-channel.json".text).channel == "STABLE";
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/stable-channel.json");
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/stable-update-public.pem");
+          assert cfg.services.avahi.enable && !cfg.services.avahi.openFirewall;
+          assert !cfg.services.printing.browsed.enable;
           assert !(cfg.environment.etc ? "ayusos/testing-channel.json");
           assert !(cfg.environment.etc ? "ayusos/update-public.pem");
-          assert cfg.systemd.timers.ayusos-update.timerConfig.Persistent;
-          assert cfg.systemd.timers.ayusos-update.timerConfig.OnCalendar == "daily";
+          assert cfg.systemd.timers.ayusos-stable-update.timerConfig.Persistent;
+          assert cfg.systemd.timers.ayusos-stable-update.timerConfig.OnCalendar == "daily";
           assert cfg.ayusos.maintenance.backup.repository == null;
           assert !(cfg.systemd.timers ? ayusos-backup);
           assert !(builtins.fromJSON cfg.environment.etc."ayusos/backup-public.json".text).enabled;
-          assert cfg.environment.etc ? "xdg/autostart/ayusos-update-notifications.desktop";
-          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "xdg/autostart/ayusos-update-notifications.desktop");
+          assert cfg.environment.etc ? "xdg/autostart/ayusos-stable-update-notifications.desktop";
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "xdg/autostart/ayusos-stable-update-notifications.desktop");
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/backup-public.json");
-          assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-update);
+          assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-stable-update);
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "ayusos/testing-channel.json");
-          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-RC4-DEVELOPMENT-${desktop}.iso";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.image.fileName == "AyusOS-NixOS-1.0-STABLE-${desktop}.iso";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.systemd.timers ? ayusos-bazaar);
           assert !self.nixosConfigurations."ayusos-${desktop}".config.nixpkgs.config.allowUnfree;
           assert self.nixosConfigurations."ayusos-${desktop}".config.ayusos.graphics == "auto";
@@ -212,8 +225,8 @@ CONF
           assert cfg.environment.etc ? "xdg/autostart/ayusos-avatar.desktop";
           assert self.nixosConfigurations."ayusos-${desktop}".config.services.accounts-daemon.enable;
           assert cfg.system.nixos.extraOSReleaseArgs.LOGO == "ayusos";
-          assert cfg.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC4-DEVELOPMENT";
-          assert self.nixosConfigurations."ayusos-${desktop}".config.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "RC4-DEVELOPMENT";
+          assert cfg.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "1.0-STABLE";
+          assert self.nixosConfigurations."ayusos-${desktop}".config.system.nixos.extraOSReleaseArgs.AYUSOS_RELEASE == "1.0-STABLE";
           assert cfg.environment.etc ? "xdg/autostart/ayusos-default-flatpaks-notice.desktop";
           assert !(self.nixosConfigurations."ayusos-${desktop}".config.environment.etc ? "xdg/autostart/ayusos-default-flatpaks-notice.desktop");
           assert !cfg.programs.kde-pim.enable;
@@ -225,8 +238,9 @@ CONF
       maintenance-entrypoints = let
         packages = (installed "kde").config.environment.systemPackages;
         selected = builtins.filter (p: let name = nixpkgs.lib.getName p; in
-          nixpkgs.lib.hasPrefix "ayusos-update-notifications" name
-          || nixpkgs.lib.hasPrefix "ayusos-update-status" name
+          nixpkgs.lib.hasPrefix "ayusos-stable-update-gui" name
+          || nixpkgs.lib.hasPrefix "ayusos-stable-update-status" name
+          || nixpkgs.lib.hasPrefix "ayusos-stable-update" name
           || nixpkgs.lib.hasPrefix "ayusos-backup" name) packages;
         entrypoints = pkgs.buildEnv {
           name = "ayusos-maintenance-test-env";
@@ -234,10 +248,10 @@ CONF
           pathsToLink = [ "/bin" "/share/applications" ];
         };
       in pkgs.runCommand "ayusos-maintenance-entrypoints" {} ''
-        test -x ${entrypoints}/bin/ayusos-update-notifications
+        test -x ${entrypoints}/bin/ayusos-stable-update-gui
         test -x ${entrypoints}/bin/ayusos-backup
         test -x ${entrypoints}/bin/ayusos-backup-guide
-        test -s ${entrypoints}/share/applications/ayusos-update-status.desktop
+        test -s ${entrypoints}/share/applications/ayusos-stable-update-status.desktop
         test -s ${entrypoints}/share/applications/ayusos-backup-guide.desktop
         touch "$out"
       '';

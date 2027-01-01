@@ -354,6 +354,7 @@ class Update:
             atomic(self.lock, data['after'].encode(), 0o644)
             if 'managed' in data:
                 atomic(self.managed, data['managed'][1].encode(), 0o644)
+            self.write_extra_configuration(data,'after')
             atomic(self.sequence, str(data['sequence']).encode())
             previous = self.prepared_record()
             # If a second approved transaction happens to build the same
@@ -375,8 +376,24 @@ class Update:
             atomic(self.lock, data['before'].encode(), 0o644)
             if 'managed' in data:
                 atomic(self.managed, data['managed'][0].encode(), 0o644)
+            self.write_extra_configuration(data,'before')
         self.journal.unlink()
         sync_dir(self.state)
+
+    def validate_stage(self, old, new, generation):
+        """Stable candidate adds identity validation; legacy channels unchanged."""
+
+    def stage_configuration(self, stage):
+        """Optional stable declarative additions before build."""
+
+    def validate_configuration(self, stage):
+        """Optional full source/staging validation; legacy unchanged."""
+
+    def extra_journal_fields(self):
+        return {}
+
+    def write_extra_configuration(self, data, which):
+        """Optional authenticated declarative file transaction."""
 
     def apply(self, candidate, sequence, *, managed=None, expected=None, release=None, require_ac=False):
         if require_ac:
@@ -413,10 +430,14 @@ class Update:
             atomic(stage / 'flake.lock', candidate.encode(), 0o644)
             if managed:
                 atomic(stage / self.managed.relative_to(self.source), managed[1].encode(), 0o644)
+            self.stage_configuration(stage)
+            self.validate_configuration(stage)
             flake = 'path:' + str(stage) + '#ayusos'
             subprocess.run(['nixos-rebuild', 'build', '--flake', flake,
                             '--no-write-lock-file'], cwd=tmp, check=True)
             new = str((Path(tmp) / 'result').resolve(strict=True))
+            self.validate_configuration(stage)
+            self.validate_stage(old, new, generation[1])
             unchanged()
             if require_ac:
                 require_power()
@@ -427,10 +448,13 @@ class Update:
                         preparedBootId=boot_id)
             if managed:
                 data['managed'] = managed
+            data.update(self.extra_journal_fields())
             self.save(data, 'prepared')
             try:
                 if require_ac:
                     require_power()
+                self.validate_configuration(stage)
+                self.validate_stage(old, new, generation[1])
                 self.save(data, 'activating')
                 subprocess.run(['nixos-rebuild', 'boot', '--flake', flake,
                                 '--no-write-lock-file'], cwd=tmp, check=True)
@@ -438,11 +462,13 @@ class Update:
                     raise ValueError('La generación de arranque no coincide con la compilada.')
                 os.sync()
                 unchanged()
+                self.validate_configuration(stage)
                 if require_ac:
                     require_power()
                 atomic(self.lock, candidate.encode(), 0o644)
                 if managed:
                     atomic(self.managed, managed[1].encode(), 0o644)
+                self.write_extra_configuration(data,'after')
                 if require_ac:
                     require_power()
                 self.save(data, 'committed')

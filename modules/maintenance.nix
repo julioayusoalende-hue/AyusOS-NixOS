@@ -2,6 +2,7 @@
 let
   cfg = config.ayusos.maintenance;
   channel = builtins.fromJSON (builtins.readFile ../config/testing-channel.json);
+  stableChannel = builtins.fromJSON (builtins.readFile ../config/stable-channel.json);
   isBtrfs = (config.fileSystems."/".fsType or "") == "btrfs";
   bazaar = pkgs.writeShellApplication {
     name = "ayusos-install-bazaar";
@@ -31,40 +32,57 @@ let
       fi
     '';
   };
-  update = pkgs.writeShellApplication {
-    name = "ayusos-update";
+  stablePublic = builtins.readFile ../config/stable-public.pem;
+  sourcePaths = builtins.fromJSON (builtins.readFile ../config/stable-source-paths.json);
+  sourceCatalogue = builtins.listToAttrs (map (name: {
+    inherit name; value = builtins.hashFile "sha256" (../. + "/${name}");
+  }) sourcePaths);
+  stableSource = pkgs.runCommand "ayusos-stable-update-source" {} ''
+    mkdir -p "$out"
+    cp ${../scripts/stable_update.py} "$out/stable_update.py"
+    cp ${../scripts/stable_policy.py} "$out/stable_policy.py"
+    cp ${../scripts/stable_files.py} "$out/stable_files.py"
+    cp ${../scripts/stable_index.py} "$out/stable_index.py"
+    cp ${../scripts/update_system.py} "$out/update_system.py"
+  '';
+  stableUpdate = pkgs.writeShellApplication {
+    name = "ayusos-stable-update";
     runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl systemd ];
-    text = builtins.replaceStrings [ "@updater@" ] [ (toString "${../scripts/update_system.py}") ]
-      (builtins.readFile ../scripts/update-system.sh);
+    text = ''exec ${pkgs.python3}/bin/python3 -I -B -c 'import sys,runpy;sys.path.insert(0,"'"${stableSource}"'");runpy.run_module("stable_update",run_name="__main__")' "$@"'';
   };
 in {
-  imports = [ ./update-notifications.nix ./backup.nix ];
+  imports = [ ./backup.nix (import ./stable-gui.nix { inherit stableUpdate; }) ];
   options.ayusos.maintenance = {
     enable = lib.mkEnableOption "mantenimiento automático de AyusOS";
     autoApply = lib.mkOption {
       type = lib.types.bool;
-      default = channel != null && (channel.autoApply or false);
+      default = stableChannel.autoApply;
       description = "Preparar automáticamente revisiones firmadas, aprobadas y compatibles. No reinicia el equipo.";
     };
 
   };
   config = lib.mkIf cfg.enable {
-    assertions = lib.optional (channel != null) {
-      assertion = lib.hasPrefix "https://" channel.url
-        && lib.hasPrefix "-----BEGIN PUBLIC KEY-----" channel.publicKey
-        && builtins.hashString "sha256" channel.publicKey == channel.keySha256
-        && builtins.isInt channel.minSequence && channel.minSequence > 0
-        && builtins.isBool (channel.autoApply or false)
-        && builtins.elem channel.channel [ "RC3-TESTING" ];
-      message = "Revisa la identidad, URL, clave pública y secuencia del canal RC3 TESTING.";
-    };
-    environment.etc = lib.optionalAttrs (channel != null) {
-      "ayusos/update-public.pem".text = channel.publicKey;
-      "ayusos/testing-channel.json".text = builtins.toJSON {
-        inherit (channel) channel url keySha256 minSequence;
-        autoApply = cfg.autoApply;
-      };
-    } // {
+    assertions = [{
+      assertion = channel == null
+        && stableChannel.schemaVersion == 4 && stableChannel.product == "AyusOS-NixOS"
+        && stableChannel.productRelease == "1.0-STABLE" && stableChannel.nixosRelease == config.system.nixos.release
+        && stableChannel.channel == "STABLE"
+        && stableChannel.url == "https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-NixOS/stable-channel"
+        && stableChannel.keySha256 == "f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c"
+        && builtins.hashString "sha256" stablePublic == stableChannel.keySha256
+        && builtins.isInt stableChannel.minSequence && stableChannel.minSequence > 0
+        && builtins.isInt stableChannel.minEdgeSequence && stableChannel.minEdgeSequence > 0;
+      message = "Canal estable o identidad de confianza no admitida.";
+    } {
+      assertion = sourcePaths == lib.unique (lib.sort builtins.lessThan sourcePaths)
+        && builtins.all (name: builtins.match "(assets|config|modules|packages|scripts)/[A-Za-z0-9_./+ -]+" name != null
+         && !(builtins.elem ".." (lib.splitString "/" name))) sourcePaths;
+      message = "Inventario gestionado no admitido.";
+    }];
+    environment.etc = {
+      "ayusos/stable-update-public.pem".text = stablePublic;
+      "ayusos/stable-channel.json".text = builtins.toJSON (stableChannel // { autoApply = cfg.autoApply; });
+      "ayusos/stable-managed-source.json".text = builtins.toJSON sourceCatalogue;
       "xdg/autostart/ayusos-default-flatpaks-notice.desktop".text = ''
         [Desktop Entry]
         Type=Application
@@ -96,7 +114,7 @@ in {
       serviceConfig = {
         Type = "oneshot";
         StateDirectory = "ayusos";
-        ExecStart = "${bazaar}/bin/ayusos-install-bazaar";
+        ExecStart = "${pkgs.util-linux}/bin/flock -w 300 /var/lib/ayusos/maintenance.lock ${bazaar}/bin/ayusos-install-bazaar";
         Restart = "on-failure";
         RestartSec = "5min";
         TimeoutStartSec = "1h";
@@ -105,7 +123,7 @@ in {
     };
     # Calamares uses this same target system package; the timer retries
     # only unfinished provisioning. The live profile does not import it.
-    environment.systemPackages = [ defaultFlatpaks pendingFlatpaks ];
+    environment.systemPackages = [ defaultFlatpaks pendingFlatpaks stableUpdate ];
     # Keep provision separate from Bazar: it may already be installed or removed.
     # No live download, no graphical-login dependency, retry missed installs.
     systemd.timers.ayusos-default-flatpaks = {
@@ -120,47 +138,40 @@ in {
       serviceConfig = {
         Type = "oneshot";
         StateDirectory = "ayusos";
-        ExecStart = "${defaultFlatpaks}/bin/ayusos-install-default-flatpaks";
+        ExecStart = "${pkgs.util-linux}/bin/flock -w 300 /var/lib/ayusos/maintenance.lock ${defaultFlatpaks}/bin/ayusos-install-default-flatpaks";
         Restart = "on-failure";
         RestartSec = "5min";
         TimeoutStartSec = "1h";
         Nice = 15;
       };
     };
-    systemd.services.ayusos-update-recover = {
-      description = "Reconciliar una actualización interrumpida de AyusOS";
+    systemd.services.ayusos-stable-update-recover = {
+      description = "Reconciliar una actualización estable interrumpida";
       wantedBy = [ "multi-user.target" ];
-      before = [ "ayusos-update.service" "ayusos-cleanup.service" ];
-      unitConfig.ConditionPathExists = "/etc/ayusos/testing-channel.json";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${update}/bin/ayusos-update --recover";
-      };
+      before = [ "ayusos-stable-update.service" "ayusos-stable-check.service" "ayusos-cleanup.service" ];
+      unitConfig.ConditionPathExists = "/etc/ayusos/stable-channel.json";
+      serviceConfig = { Type = "oneshot"; ExecStart = "${stableUpdate}/bin/ayusos-stable-update --recover"; };
     };
-    systemd.services.ayusos-update = {
-      onFailure = [ "ayusos-update-recover.service" ];
-      unitConfig.ConditionPathExists = [
-        "/etc/ayusos/update-public.pem"
-        "/etc/ayusos/testing-channel.json"
-      ];
-      description = "Comprobar y preparar actualizaciones del canal RC3 TESTING de AyusOS";
+    systemd.services.ayusos-stable-update = {
+      onFailure = [ "ayusos-stable-update-recover.service" ];
+      unitConfig.ConditionPathExists = [ "/etc/ayusos/stable-update-public.pem" "/etc/ayusos/stable-channel.json" "!/etc/ayusos/live" ];
+      description = "Comprobar y preparar revisiones estables de AyusOS";
       wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
+      after = [ "network-online.target" "ayusos-stable-update-recover.service" ];
       serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${update}/bin/ayusos-update";
-        Nice = 15;
-        IOSchedulingClass = "idle";
-        TimeoutStartSec = "3h";
+        Type = "oneshot"; ExecStart = "${stableUpdate}/bin/ayusos-stable-update";
+        Nice = 15; IOSchedulingClass = "idle"; TimeoutStartSec = "3h";
       };
     };
-    systemd.timers.ayusos-update = {
+    systemd.services.ayusos-stable-check = {
+      unitConfig.ConditionPathExists = [ "/etc/ayusos/stable-channel.json" "!/etc/ayusos/live" ];
+      description = "Comprobar disponibilidad de revisiones estables sin aplicarlas";
+      wants = [ "network-online.target" ]; after = [ "network-online.target" "ayusos-stable-update-recover.service" ];
+      serviceConfig = { Type = "oneshot"; ExecStart = "${stableUpdate}/bin/ayusos-stable-update --check-only"; TimeoutStartSec = "10min"; };
+    };
+    systemd.timers.ayusos-stable-update = {
       wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnCalendar = "daily";
-        Persistent = true;
-        RandomizedDelaySec = "2h";
-      };
+      timerConfig = { OnCalendar = "daily"; Persistent = true; RandomizedDelaySec = "2h"; };
     };
     systemd.services.ayusos-cleanup = {
       description = "Limpiar el almacén conservando ocho generaciones";
@@ -169,7 +180,11 @@ in {
       script = ''
         exec 9>/var/lib/ayusos/maintenance.lock
         flock -n 9 || exit 0
-        test ! -e /var/lib/ayusos/update.json || exit 1
+        test ! -e /var/lib/ayusos/update.json && test ! -L /var/lib/ayusos/update.json || exit 0
+        # Uncommitted/unknown transaction or missing marker with surviving roots: preserve.
+        test ! -e /var/lib/ayusos/stable-protected.json && test ! -L /var/lib/ayusos/stable-protected.json || exit 0
+        test ! -e /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-previous && test ! -L /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-previous || exit 0
+        test ! -e /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-candidate && test ! -L /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-candidate || exit 0
         nix-env --profile /nix/var/nix/profiles/system --delete-generations +8
         nix-store --gc
       '';
