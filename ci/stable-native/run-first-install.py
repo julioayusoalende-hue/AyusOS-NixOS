@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Actual first-install baseline, NOT full gate or publication permission."""
+import argparse,hashlib,json,os,shutil,subprocess,sys
+from pathlib import Path
+from adapt_rc4 import main as adapt
+
+def sha(path):
+    h=hashlib.sha256()
+    with Path(path).open('rb') as f:
+        for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+    return h.hexdigest()
+def main():
+    p=argparse.ArgumentParser()
+    for name in ('source','profile','lane','identity','lock-sha','artifact-sha','iso','out'):
+        p.add_argument('--'+name,required=True)
+    p.add_argument('--signed-sublab',action='store_true')
+    p.add_argument('--full-gate',action='store_true')
+    a=p.parse_args()
+    if a.profile not in ('kde','xfce') or a.lane!='first-stable':raise ValueError('baseline first stable only')
+    if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise ValueError('disposable hosted runner only')
+    out=Path(a.out).resolve()
+    if out.exists():
+        if not out.is_dir() or any(out.iterdir()):raise ValueError('nonempty output')
+    else:out.mkdir(mode=0o700,parents=True)
+    if a.full_gate and not a.signed_sublab:raise ValueError('full gate requires native signed sublab')
+    source=Path(a.source).resolve();iso=Path(a.iso).resolve()
+    remote_source_commit=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+    if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()!='ec861e110633bdf9319ceb9c25671a51bd6a061e':
+        raise ValueError('not exact audited source tree')
+    assert sha(iso)==a.artifact_sha and sha(source/'flake.lock')==a.lock_sha
+    # Target installer deliberately drops unused Home Manager input and emits
+    # exact deterministic reduced lock. Compare that installed lock, while
+    # retaining the original source-lock hash in the report.
+    full=json.loads((source/'flake.lock').read_bytes())
+    reduced={'nodes':{'root':{'inputs':{'nixpkgs':'nixpkgs'}},'nixpkgs':full['nodes']['nixpkgs']},'root':'root','version':7}
+    installed_lock_sha=hashlib.sha256((json.dumps(reduced,indent=2)+'\n').encode()).hexdigest()
+    def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode()
+    names=json.loads((source/'config/stable-source-paths.json').read_bytes())
+    assert names==sorted(set(names)) and all((source/n).is_file() and source in (source/n).resolve().parents for n in names)
+    sha_raw=lambda x:hashlib.sha256(x).hexdigest()
+    initial_triple=dict(nixpkgsSha256=sha_raw(canonical(full['nodes']['nixpkgs']['locked'])),
+        managedSha256=sha(source/'config/managed-packages.json'),sourceSha256=sha_raw(canonical({n:sha(source/n) for n in names})))
+    cfg=source/'config/stable-channel.json';cfgsha=sha(cfg)
+    obj=json.loads(cfg.read_bytes());assert obj['schemaVersion']==4 and obj['channel']=='STABLE' and obj['autoApply'] is True
+    assert sha(source/'config/stable-public.pem')=='f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c'
+    assert iso.name==f'AyusOS-NixOS-1.0-STABLE-{a.profile}.iso'
+    assert json.loads((source/'config/testing-channel.json').read_bytes()) is None
+    h=Path(__file__).resolve().parent
+    gen=out/'transient-harness';adapt(h/'prior-rc4',gen,remote_source_commit)
+    shutil.copyfile(h/'validate-installed.sh',gen/'guest-tools/validate-installed.sh')
+    if a.signed_sublab:
+        shutil.copyfile(h/'signed-lab.py',gen/'guest-tools/signed-lab.py')
+        shutil.copyfile(h/'brand-runtime.sh',gen/'guest-tools/brand-runtime.sh')
+        shutil.copyfile(h/'network-guest.sh',gen/'guest-tools/network-guest.sh')
+        shutil.copyfile(h/'power-test.sh',gen/'guest-tools/power-test.sh')
+    tools=out/'tools.iso'
+    subprocess.run(['xorriso','-as','mkisofs','-r','-J','-V','RC3LAB','-o',str(tools),str(gen/'guest-tools')],check=True)
+    sys.path.insert(0,str(gen))
+    from rc3_vm import Lab,Calamares,TOOLS_MOUNT
+    report=dict(status='INCOMPLETE_ACTUAL_FIRST_INSTALL_BASELINE_ONLY_NOT_RELEASE',identity=a.identity,
+        source=remote_source_commit,profile=a.profile,artifactSha256=a.artifact_sha,lockSha256=a.lock_sha,installedLockSha256=installed_lock_sha,initialSourceState=initial_triple,observations={})
+    def save(): (out/'baseline.json').write_text(json.dumps(report,indent=2)+'\n')
+    def phase(lab,fw,mode,markers):
+        text=lab.run_guest(f"bash {TOOLS_MOUNT}/validate-installed.sh {a.profile} {fw} {mode} {installed_lock_sha} {cfgsha} {initial_triple['nixpkgsSha256']} {initial_triple['managedSha256']} {initial_triple['sourceSha256']}",timeout=400,check=False)
+        if lab.last_guest_rc!=0 or not all(m in text for m in markers):raise RuntimeError('Actual probe failed '+fw+' '+mode)
+        path=out/f'{fw}-{mode}.txt';path.write_text(text)
+        report['observations'][fw+'-'+mode]=dict(sha256=sha(path),markers=markers);save()
+    save()
+    for fw in ('bios','uefi'):
+        lab=Lab(iso,a.profile,out/fw,tools,expected_sha=a.artifact_sha,memory=6144,firmware=fw)
+        ui=Calamares(lab)
+        try:
+            lab.start('live',online=True)
+            lab.wait_text(r'instalar|install|bienvenid[ao]|welcome',timeout=200)
+            lab.enter_root_tty(installed=False)
+            phase(lab,fw,'live',[f'NATIVE_LIVE_{fw.upper()}_NO_PROPRIETARY_PASS'])
+            lab.gui();ui.install();ui.wait_finished(timeout=4200);lab.shutdown_guest(timeout=150)
+            lab.verify_secondary()
+            lab.start('installed',online=False);ui.unlock_and_login();lab.enter_root_tty(installed=True)
+            phase(lab,fw,'installed',[
+                'NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS' if fw=='uefi' else 'NATIVE_BIOS_PLAIN_BTRFS_GRUB_PASS',
+                'NATIVE_READONLY_STORE_INSTALL_WRITABLE_SECURE_CONFIG_PASS',
+                'NATIVE_ACTUAL_MANAGED_CATALOGUE_AND_STABLE_TRUST_PASS',
+                'NATIVE_OFFLINE_REAL_DESKTOP_AND_ORIGINAL_CHANNEL_TIMER_PASS'])
+            lab.gui();lab.screen(f'{fw}-first-offline-desktop')
+            qa=None
+            if fw=='uefi' and a.signed_sublab:
+                import importlib.util
+                spec=importlib.util.spec_from_file_location('prior_qa',gen/'run-rc4-qa.py')
+                prior=importlib.util.module_from_spec(spec);spec.loader.exec_module(prior)
+                qa=prior.QA(lab,ui,out/'brand-qa.json',source/'assets/avatars')
+                appchecks={}
+                def observe(name,fn):
+                    detail=fn()
+                    appchecks[name]={'status':'actual','detail':str(detail)[:500]}
+                    (out/'native-app-checks.json').write_text(json.dumps(appchecks,sort_keys=True,indent=2)+'\n')
+                observe('offline_flatpaks',qa.offline_apps)
+                observe('avatar_initial',qa.initial_avatar)
+                observe('avatar_native_selection',qa.avatar_selection)
+                if a.profile=='kde':
+                    observe('panel_shortcuts',qa.panel)
+                    observe('animation_theme_runtime',qa.animations)
+                else:
+                    observe('panel_shortcuts',lambda:qa.app('desktop','RC3_XFCE_NATIVE_PANEL_DEFAULTS_PASS'))
+                observe('original_wallpaper_and_theme',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} defaults',marker='NATIVE_BRANDING_DEFAULT_ACTIVE_ORIGINAL_PAIR_THEME_PASS'))
+                observe('hp_native',qa.hp)
+                observe('office_pdf',lambda:qa.app('office','RC3_OFFICE_PDF_PASS'))
+                def scan():
+                    qa.app('scanner','RC3_NATIVE_SANE_VIRTUAL_SCAN_PASS');lab.gui()
+                    lab.wait_text(r'escan|scan',timeout=90,tag='native-scanner-entry');qa.cleanup_app()
+                observe('scan_native',scan)
+                def thunderbird():
+                    qa.app('start-thunderbird');lab.gui()
+                    lab.wait_text(r'correo|cuenta|configura',timeout=120,tag='native-thunderbird-es')
+                    qa.app('thunderbird-check','RC3_THUNDERBIRD_LANGPACK_ACTIVE_PASS');qa.cleanup_app()
+                observe('thunderbird_native',thunderbird)
+                observe('custom_wallpaper',lambda:lab.run_guest(f'bash {TOOLS_MOUNT}/brand-runtime.sh {a.profile} customize',marker='NATIVE_CUSTOM_WALLPAPER_SET'))
+                observe('custom_desktop_preferences',lambda:qa.app('desktop-customize','RC3_SYNTHETIC_USER_DESKTOP_PREFERENCES_SET'))
+                report['observations']['actual-brand-apps-and-customization']={'status':'NATIVE_OBSERVED_SUBDIAGNOSTIC','sha256':sha(out/'native-app-checks.json')};save()
+            lab.shutdown_guest(timeout=150);report['observations'][fw+'-secondary-final']=dict(sha256=lab.verify_secondary('final'));save()
+            if fw=='bios':
+                assert lab.proc is None
+                for disk in (lab.main,lab.backup):
+                    assert disk.parent==lab.work and disk.is_file() and not disk.is_symlink()
+                    disk.unlink()
+            if fw=='uefi' and a.signed_sublab:
+                import importlib.util
+                spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
+                module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+                try:
+                    startup=subprocess.run(['bash',str(h/'network-lab.sh'),'start'],check=True,capture_output=True,text=True,timeout=430)
+                    (out/'network-server-ready.txt').write_text(startup.stdout)
+                    lab.native_network_tap=True
+                    module.native(lab,ui,out/'synthetic-signed',qa=qa,network=h/'network-lab.sh')
+                finally:
+                    subprocess.run(['bash',str(h/'network-lab.sh'),'cleanup'],check=True,timeout=90)
+                report['observations']['signed-sublab']=dict(sha256=sha(out/'synthetic-signed/signed-sublab.json'));save()
+        except BaseException as e:report['failure']=str(e)[:800];save();raise
+        finally:
+            if lab.proc is not None:lab.stop(force=True)
+    assert sha(iso)==a.artifact_sha
+    if a.full_gate:
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('report',h/'native-report.py')
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.finish(out,a.profile,a.identity,remote_source_commit,a.artifact_sha,a.lock_sha)
+    else:print('ACTUAL_BASELINE_COMPLETE_NOT_FULL_GATE')
+if __name__=='__main__':main()

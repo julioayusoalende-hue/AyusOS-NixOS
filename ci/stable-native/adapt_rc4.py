@@ -1,0 +1,51 @@
+"""Generate narrow stable lab harness from immutable RC4 native-tested inputs."""
+import hashlib,re,sys
+from pathlib import Path
+PINS={'rc3_vm.py':'2d590a141beba4c3054739b24517c085d9bbbc15',
+'test_harness.py':'126f95069ce89edd5cc1e67e5452a45498a7c5ff',
+'run-rc4-qa.py':'840aa2edc2d3cef16bb42dd71fdbf7737101c51c',
+'guest-tools/qa-agent.sh':'76db4a075a868445d0c4fcf834d9cbf2c43de506',
+'guest-tools/rc4-targeted.sh':'3cf488bf1958991b153f9dda44cee57e5afeb630',
+'guest-tools/apps/rc3_apps.sh':'18b40a8f3b75cebc94ec56a9b80bcac1f09f09bb',
+'guest-tools/guest-validate.sh':'e6bd0d76363bc26c8caddae2ff388dbc383886a1'}
+def blob_sha(raw):return hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()
+def one(text,old,new):
+    if text.count(old)!=1:raise ValueError('prior harness drift: '+old[:60])
+    return text.replace(old,new,1)
+def indent(text,start,end,condition):
+    a=text.index(start);b=text.index(end,a)
+    return text[:a]+condition+''.join('    '+line if line.strip() else line for line in text[a:b].splitlines(keepends=True))+text[b:]
+def transform(text):
+    text=one(text,"existing=False, allow_local_lab=False, layout='es'):", "existing=False, allow_local_lab=False, layout='es', firmware='uefi'):")
+    text=one(text,"        self.desktop = desktop\n","        if firmware not in ('bios','uefi'): raise ValueError('firmware')\n        self.firmware=firmware\n        self.desktop = desktop\n")
+    text=one(text,'AyusOS-NixOS-RC4-DEVELOPMENT-{desktop}.iso','AyusOS-NixOS-1.0-STABLE-{desktop}.iso')
+    text=one(text,"identity = dict(desktop=desktop, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,","identity = dict(desktop=desktop, firmware=firmware, isoSha256=self.iso_sha, toolsSha256=self.tools_sha,")
+    code="             '-drive',f'if=pflash,format=raw,unit=0,readonly=on,file={self.code}',\n             '-drive',f'if=pflash,format=raw,unit=1,file={self.vars}',\n"
+    text=one(text,code,"             *(['-drive',f'if=pflash,format=raw,unit=0,readonly=on,file={self.code}',\n                '-drive',f'if=pflash,format=raw,unit=1,file={self.vars}'] if self.firmware=='uefi' else []),\n")
+    marker="        cmd += ['-drive',f'file={self.tools_iso},media=cdrom,format=raw,readonly=on,if=ide,index=3']"
+    text=one(text,marker,marker+"\n        if getattr(self,'native_network_tap',False):\n            if mode!='installed' or not online: raise ValueError('isolated TAP only during installed online test')\n            cmd += ['-netdev','tap,id=aynet,ifname=aynat-tap,script=no,downscript=no','-device','virtio-net-pci,id=aynic,netdev=aynet,mac=52:54:00:ab:cd:02']")
+    text=one(text,"        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)",
+        "        if getattr(self,'native_battery_table',None):\n            table=Path(self.native_battery_table).resolve(strict=True)\n            if mode!='installed' or self.firmware!='uefi' or not table.is_file() or self.work.parent not in table.parents or table.name!='native-battery.aml': raise ValueError('invalid synthetic ACPI battery')\n            cmd += ['-acpitable',f'file={table}']\n        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)")
+    # Plain Btrfs on BIOS; no guessed encryption click, still validates actual
+    # installation on disposable vda. Leave UEFI encryption flow intact.
+    text=indent(text,"        cipher=lab.wait_text(", "        self.next('partition-to-summary')","        if lab.firmware=='uefi':\n")
+    text=indent(text,"        lab.wait_text(r'please enter passphrase", "        lab.wait_text(r'rc3test|rc3 test", "        if lab.firmware=='uefi':\n")
+    return text
+
+def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
+    if not re.fullmatch(r'[a-f0-9]{40}',source_commit):raise ValueError('actual source commit')
+    src,dest=Path(src),Path(dest)
+    for name,pin in PINS.items():
+        raw=(src/name).read_bytes()
+        if blob_sha(raw)!=pin:raise ValueError('prior RC4 reviewed blob changed '+name)
+        out=dest/name
+        out.parent.mkdir(parents=True,exist_ok=True)
+        if name=='rc3_vm.py':raw=transform(raw.decode()).encode()
+        elif name=='run-rc4-qa.py':
+            raw=raw.replace(b'53ce7e0708052729b4689f26026750c5a652d9e9',source_commit.encode()).replace(b'4d89607e50c7f4b23a685efd40ad3bdf6ce8e420',b'ec861e110633bdf9319ceb9c25671a51bd6a061e')
+        elif name in ('guest-tools/apps/rc3_apps.sh','guest-tools/rc4-targeted.sh'):
+            raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')
+            if name.endswith('rc3_apps.sh'):raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
+        # Don't run old guest-validate.sh (RC4's absent channel requirement).
+        out.write_bytes(raw)
+if __name__=='__main__':main(*sys.argv[1:])
