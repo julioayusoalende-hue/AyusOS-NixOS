@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import test_stable_transaction_fixture as F
+from test_epoch_cli_stdout import EpochCliStdout  # include CLI status contract in normal flake gate
 import stable_policy as P
 import stable_update as S
 import update_notifications as N
@@ -17,6 +18,7 @@ class StableCoordinator(F.StableTransactionFixture):
         gcroots=self.root/"gcroots"; gcroots.mkdir()
         tx=S.StableTransaction(self.source,self.state,self.profile,self.booted,self.bootid,self.local,gcroots=gcroots,fixture_root=self.root)
         self.tx=tx
+        F.install_channel(self)
         (self.old/'bin').mkdir()
         rollback=self.old/'bin/switch-to-configuration'
         rollback.write_text('#!/bin/sh\nexit 0\n'); rollback.chmod(0o755)

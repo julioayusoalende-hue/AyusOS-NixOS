@@ -17,6 +17,13 @@ b = F.b
 import stable_policy as P
 import update_system as U
 
+def install_channel(fixture):
+    """Mirror the current synthetic channel in both Nix closure fixtures."""
+    for closure in (fixture.old,fixture.new):
+        etc=closure/'etc/ayusos'
+        (etc/'stable-update-public.pem').write_bytes(fixture.key.read_bytes())
+        (etc/'stable-channel.json').write_bytes(b(fixture.cfg))
+
 # Reuse only synthetic signature/manifest setup; don't inherit duplicate tests.
 class StableTransactionFixture(unittest.TestCase):
     @classmethod

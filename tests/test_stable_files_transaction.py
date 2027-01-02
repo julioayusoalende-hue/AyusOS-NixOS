@@ -35,6 +35,7 @@ class StableFiles(unittest.TestCase):
         gc=self.root/'gcroots';gc.mkdir()
         original_lock=self.tx.lock.read_bytes()
         self.cfg['schemaVersion']=P.SCHEMA
+        T.install_channel(self)
         self.obj['schemaVersion']=P.SCHEMA;self.obj.pop('images')
         self.obj['nixpkgs']=copy.deepcopy(self.obj['previous']) # own declarative update, no upstream change
         self.obj['managed']=dict(packages=[],previousSha256=F.sha(b'[]\n'),sha256=F.sha(b'[]\n'))

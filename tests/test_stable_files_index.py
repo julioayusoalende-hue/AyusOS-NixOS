@@ -10,6 +10,8 @@ import unittest
 from unittest.mock import patch
 import test_stable_files_transaction as B
 import test_stable_transaction_fixture as T
+import epoch_runtime as R
+import project_journal as J
 import stable_index as I
 import stable_files as F
 import stable_policy as P
@@ -27,6 +29,7 @@ class StableIndex(unittest.TestCase):
     def setUp(self):
         B.StableFiles.setUp(self)
         self.cfg.update(schemaVersion=I.SCHEMA,minEdgeSequence=1)
+        T.install_channel(self)
         now=int(time.time())
         self.first=copy.deepcopy(self.obj)
         self.first.update(issuedAt=now-3600,expiresAt=now-1800) # old edge no longer valid directly
@@ -49,9 +52,80 @@ class StableIndex(unittest.TestCase):
                         sequence=100,issuedAt=now-30,expiresAt=now+3600,baseSequence=1,headSequence=3,
                         base=I.edge_states(self.first)[0],head=I.edge_states(self.second)[1],
                         edges=[wrap(first_raw,first_sig),wrap(second_raw,second_sig)],major=None)
+
+        # Start at the post-confirmation boundary, without simulating a
+        # project receipt. Verify a real signed genesis and reload the
+        # durable Chain before every coordinator invocation.
+        journal=self.enterContext(J.maintenance(self.state,self.tx.owner))
+        journal.deposit.mkdir(mode=0o700)
+        genesis=dict(self.index,sequence=99,headSequence=1,head=self.index['base'],edges=[])
+        raw=self.signed(genesis)
+        sig=self.sig.read_bytes()
+        verified=I.verify(raw,sig,self.key,self.local,state_dir=self.state)[0]
+        applied=int(self.tx.sequence.read_text())
+        self.assertEqual(verified['baseSequence'],applied)
+        minimum=self.cfg['minSequence']
+        self.seed=F.canonical(I.watermark(verified,raw,None,self.local,minimum,now,applied=applied))
+        self.chain=R.Chain(self.tx,journal,self.key,self.seed,minimum,now)
+        self.tx.epoch_chain=self.chain
+        U.atomic(self.tx.index_cache,self.seed)
+        U.atomic(self.chain.head,R.encode(raw,sig,now))
+        U.atomic(self.chain.floor,F.sha(self.seed).encode())
+        self.chain.load()
+
+    def assert_seed_unchanged(self):
+        self.assertEqual(self.tx.index_cache.read_bytes(),self.seed)
+        self.assertFalse(self.chain.pending.exists())
+        self.chain.load()
+        self.assertEqual(self.chain.mark,json.loads(self.seed))
+
+    def verify_index(self,obj):
+        raw=self.signed(obj)
+        return I.verify(raw,self.sig.read_bytes(),self.key,self.local,state_dir=self.state)
+
     def receive_index(self,obj=None,**kwargs):
+        self.chain.load()
         raw=self.signed(self.index if obj is None else obj);sig=self.sig.read_bytes()
-        return S.check_once(self.tx,self.key,T.b(self.cfg),download=lambda _: (raw,sig),prefetch=lambda *args:None,**kwargs)
+        def download(url):
+            self.assertEqual(url,self.cfg['url']+'/epochs/1')
+            return raw,sig
+        return S.check_once(self.tx,self.key,T.b(self.cfg),download=download,prefetch=lambda *args:None,**kwargs)
+
+    def test_missing_genesis_rejected_before_download(self):
+        self.tx.index_cache.unlink()
+        with self.assertRaisesRegex(ValueError,'índice inicial'):
+            S.check_once(self.tx,self.key,T.b(self.cfg),download=lambda _:self.fail('unexpected download'))
+
+    def test_wrong_closure_channel_or_key_rejected_before_boot(self):
+        etc=self.new/'etc/ayusos'
+        pem=etc/'stable-update-public.pem'
+        cfg=etc/'stable-channel.json'
+        other=subprocess.run(['openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048'],
+                             capture_output=True,check=True).stdout
+        pub=subprocess.run(['openssl','pkey','-pubout'],input=other,capture_output=True,check=True).stdout
+        self.assertNotEqual(pub,self.key.read_bytes())
+        for path,data in ((pem,pub),(cfg,T.b(dict(self.cfg,url='https://other.invalid/stable')))):
+            with self.subTest(file=path.name):
+                original=path.read_bytes()
+                path.write_bytes(data)
+                with self.assertRaisesRegex(ValueError,'closure channel'):
+                    self.receive_index()
+                path.write_bytes(original)
+                self.assertEqual(self.profile.resolve(),self.old)
+                self.assertEqual(self.tx.sequence.read_text(),'1')
+                self.assertFalse(self.tx.hold.exists())
+                self.assertFalse(self.tx.journal.exists())
+                self.assertFalse(any(cmd[:2]==['nixos-rebuild','boot'] for cmd in self.commands))
+        self.assertEqual(self.receive_index(),'prepared-for-boot')
+
+    def test_signed_checkpoint_tamper_refused(self):
+        self.assertEqual(self.receive_index(check_only=True),'available')
+        data=json.loads(self.chain.head.read_bytes())
+        data['signature']=base64.b64encode(bytes(I.signature_size(self.key))).decode()
+        U.atomic(self.chain.head,F.canonical(data))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.receive_index()
+        self.assertFalse(self.tx.hold.exists())
     def test_expired_edge_authorized_only_by_fresh_index_and_two_boots(self):
         old=I.decode(self.index['edges'][0]['manifest'],U.MAX_MANIFEST)
         sig=self.root/'old-edge.sig';sig.write_bytes(I.decode(self.index['edges'][0]['signature'],U.MAX_SIGNATURE))
@@ -87,7 +161,7 @@ class StableIndex(unittest.TestCase):
     def test_expired_index_no_index_watermark_or_build(self):
         bad=dict(self.index,expiresAt=self.index['issuedAt']+1)
         with self.assertRaises(ValueError):self.receive_index(bad)
-        self.assertFalse(self.tx.index_cache.exists())
+        self.assert_seed_unchanged()
         self.assertFalse(self.tx.hold.exists())
     def test_index_replay_reuse_and_edge_mutation(self):
         self.assertEqual(self.receive_index(check_only=True),'available')
@@ -108,10 +182,13 @@ class StableIndex(unittest.TestCase):
         self.assertFalse(self.tx.hold.exists());self.assertEqual(F.snapshot(self.source,self.tx.owner),self.original)
     def test_initial_index_no_exact_base_fails_closed(self):
         no_path=dict(self.index,edges=[],base=self.index['head'],baseSequence=self.index['headSequence'])
-        with self.assertRaisesRegex(ValueError,'No hay ruta'):self.receive_index(no_path)
+        with self.assertRaisesRegex(ValueError,'No hay ruta'):
+            I.choose(self.verify_index(no_path),self.index['base'],1,self.cfg['minEdgeSequence'])
+        with self.assertRaisesRegex(ValueError,'continuidad autenticada'):
+            self.receive_index(no_path)
+        self.assert_seed_unchanged()
         self.assertFalse(self.tx.hold.exists());self.assertEqual(F.snapshot(self.source,self.tx.owner),self.original)
-        # Exact auditor reproduction: a higher fresh index restores the
-        # previously unseen prefix, anchored to the exact old head.
+        # The full signed prefix remains acceptable after rejection.
         self.assertEqual(self.receive_index(dict(self.index,sequence=101),check_only=True),'available')
         self.assertFalse(self.tx.hold.exists())
         self.assertEqual(json.loads(self.tx.index_cache.read_bytes())['sequence'],101)
@@ -124,11 +201,19 @@ class StableIndex(unittest.TestCase):
         bad=copy.deepcopy(self.index)
         row=bad['edges'][0];row['signature']=base64.b64encode(I.decode(row['signature'],U.MAX_SIGNATURE)+b'x').decode()
         with self.assertRaisesRegex(ValueError,'Tamaño exacto'):self.receive_index(bad)
-        self.assertFalse(self.tx.index_cache.exists())
+        self.assert_seed_unchanged()
     def test_trimmed_history_retains_known_edges_and_accepts_exact_restoration(self):
         self.assertEqual(self.receive_index(check_only=True),'available')
         trimmed=dict(self.index,sequence=101,base=I.edge_states(self.second)[0],baseSequence=2,edges=self.index['edges'][1:])
-        with self.assertRaisesRegex(ValueError,'No hay ruta'):self.receive_index(trimmed)
+        with self.assertRaisesRegex(ValueError,'No hay ruta'):
+            I.choose(self.verify_index(trimmed),self.index['base'],1,self.cfg['minEdgeSequence'])
+        # The generic watermark can merge a trimmed history. Epoch 1
+        # requires the complete signed prefix and preserves the last head.
+        prior=self.tx.index_cache.read_bytes()
+        merged=I.watermark(trimmed,T.b(trimmed),json.loads(prior),self.local,1,int(time.time()),applied=1)
+        self.assertEqual(merged['knownHistory'],json.loads(prior)['knownHistory'])
+        with self.assertRaisesRegex(ValueError,'epoch prefix'):self.receive_index(trimmed)
+        self.assertEqual(self.tx.index_cache.read_bytes(),prior)
         known=json.loads(self.tx.index_cache.read_bytes())['knownHistory'];self.assertEqual(len(known),3)
         bad=copy.deepcopy(self.index);bad['sequence']=102;bad['edges'][0]['approvedAt']+=1
         with self.assertRaisesRegex(ValueError,'reescrito'):self.receive_index(bad)
@@ -161,7 +246,7 @@ class StableIndex(unittest.TestCase):
                        lambda x:x['edges'].append(x['edges'][0])):
             bad=copy.deepcopy(self.index);mutate(bad)
             with self.assertRaises(ValueError):self.receive_index(bad)
-            self.assertFalse(self.tx.index_cache.exists())
+            self.assert_seed_unchanged()
     def test_held_index_watermark_tamper_prevents_confirmation(self):
         self.assertEqual(self.receive_index(),'prepared-for-boot')
         self.reboot(self.new)
@@ -188,7 +273,7 @@ class StableIndex(unittest.TestCase):
     def test_bounded_index_refuses_overflow_without_watermark(self):
         too_many=dict(self.index,edges=self.index['edges']*(I.MAX_EDGES//2+1))
         with self.assertRaisesRegex(ValueError,'demasiado grande'):self.receive_index(too_many)
-        self.assertFalse(self.tx.index_cache.exists())
+        self.assert_seed_unchanged()
         self.assertEqual(F.snapshot(self.source,self.tx.owner),self.original)
     def test_bounded_known_history_only_trims_applied_prefix(self):
         def row(n,base=False):
