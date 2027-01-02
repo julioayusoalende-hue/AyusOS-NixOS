@@ -11,7 +11,7 @@ data.update({
     'branding': 'ayusos', 'prompt-install': True,
     'sequence': [
         {'show': ['welcome', 'locale', 'keyboard', 'users', 'packagechooser', 'partition', 'summary']},
-        {'exec': ['ayusos-preflight', 'partition', 'mount', 'nixos', 'users', 'ayusos-factory', 'umount']},
+        {'exec': ['ayusos-preflight', 'partition', 'mount', 'nixos', 'users', 'ayusos-default-flatpaks', 'ayusos-factory', 'umount']},
         {'show': ['finished']},
     ],
 })

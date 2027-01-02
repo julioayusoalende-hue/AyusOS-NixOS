@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 import ast
+import types
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'installer'))
@@ -28,6 +30,48 @@ class InstallerTests(unittest.TestCase):
             'nodes': {'nixpkgs': {'locked': {'rev': 'test-revision'}}}}))
         self.target = self.work / 'destination'
         self.target.mkdir()
+
+    def _flatpak_module(self):
+        spec = importlib.util.spec_from_file_location(
+            'installer_flatpaks', ROOT / 'installer/modules/ayusos-default-flatpaks/main.py')
+        module = importlib.util.module_from_spec(spec)
+        fake = types.SimpleNamespace(globalstorage=types.SimpleNamespace(value=lambda _: str(self.target)))
+        with patch.dict(sys.modules, {'libcalamares': fake}):
+            spec.loader.exec_module(module)
+        (self.target / 'etc').mkdir()
+        (self.target / 'etc/NIXOS').touch()
+        return module
+
+    def test_flatpak_preinstall_target_only_bounded_and_retry(self):
+        module = self._flatpak_module()
+        state = self.target / 'var/lib/ayusos'
+        with patch.object(module.os.path, 'ismount', return_value=True), patch.object(module.subprocess, 'run', return_value=subprocess.CompletedProcess([], 124)) as execute:
+            self.assertFalse(module.provision(self.target))
+            self.assertTrue((state / 'default-flatpaks-pending').is_file())
+            self.assertFalse((state / 'default-flatpaks-installed').exists())
+            command = execute.call_args.args[0]
+            self.assertIn('20m', command)
+            self.assertIn('--kill-after=15s', command)
+            self.assertEqual(command[command.index('--root') + 1], str(self.target))
+            self.assertIn('-i', command)
+            self.assertIn('STATE_DIRECTORY=/var/lib/ayusos', command)
+            self.assertTrue(command[-1].endswith('/ayusos-install-default-flatpaks'))
+            self.assertIsNone(module.run())  # failure does not invalidate OS
+        with patch.object(module.os.path, 'ismount', return_value=True), patch.object(module.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as execute:
+            self.assertFalse(module.provision(self.target))  # false success rejected
+            (state / 'default-flatpaks-installed').touch()
+            self.assertTrue(module.provision(self.target))
+
+    def test_flatpak_preinstall_rejects_live_and_captured_factory(self):
+        module = self._flatpak_module()
+        state = self.target / 'var/lib/ayusos/factory'
+        state.mkdir(parents=True)
+        (state / 'manifest.json').write_text('{}')
+        with patch.object(module.os.path, 'ismount', return_value=True), patch.object(module.subprocess, 'run') as execute:
+            for path in ('/', self.target):
+                with self.assertRaises(ValueError):
+                    module.provision(path)
+            execute.assert_not_called()
 
     @unittest.skipUnless(os.environ.get('AYUSOS_PCI_IDS'), 'Set pinned hwdata path')
     def test_graphics_profiles(self):
@@ -129,6 +173,9 @@ class InstallerTests(unittest.TestCase):
         self.assertLess(jobs.index('ayusos-preflight'), jobs.index('partition'))
         self.assertTrue(settings['prompt-install'])
         self.assertLess(jobs.index('users'), jobs.index('ayusos-factory'))
+        self.assertLess(jobs.index('nixos'), jobs.index('ayusos-default-flatpaks'))
+        self.assertLess(jobs.index('users'), jobs.index('ayusos-default-flatpaks'))
+        self.assertLess(jobs.index('ayusos-default-flatpaks'), jobs.index('ayusos-factory'))
         self.assertLess(jobs.index('ayusos-factory'), jobs.index('umount'))
         partition = yaml.safe_load((stage / 'config/modules/partition.conf').read_text())
         self.assertEqual(partition['defaultFileSystemType'], 'btrfs')

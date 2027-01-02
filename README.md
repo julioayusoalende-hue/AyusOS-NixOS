@@ -2,22 +2,19 @@
 
 <a href="https://sourceforge.net/projects/ayusos-linux/"><img align="right" width="125" src="https://b.sf-syn.com/badge_img/4175748/oss-users-love-us-white" alt="SourceForge · Users Love Us · AyusOS Linux"></a>
 
-Distribución en desarrollo basada en **NixOS 26.11**, con KDE Plasma y Xfce,
-instalador **Calamares**, Btrfs y configuración declarativa. Niri queda aparcado.
+**AyusOS NixOS 1.0 estable**, basada en **NixOS 26.11**, con KDE Plasma y Xfce, instalador **Calamares**, generaciones declarativas y Btrfs con LUKS2 opcional.
 
-**RC4 TESTING publicada (experimental, no estable).** [Descarga KDE Plasma o Xfce y sus sumas SHA-256 en GitHub](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC4-TESTING). Las dos ISO originales del [código verificado](https://github.com/julioayusoalende-hue/AyusOS-NixOS/tree/53ce7e0708052729b4689f26026750c5a652d9e9) acreditan **19 de 20 comprobaciones dirigidas de RC4 en máquinas virtuales UEFI** (10/11 KDE y 9/9 Xfce), sin reconstrucción. Instalación/retirada de una app en Bazar y apertura de HP Device Manager verificados por GUI en ambos escritorios. Configuración de Magic Lamp a 100 ms verificada; queda por comprobar su efecto activo con GPU acelerada. La cifra no equivale a repetir toda la validación de RC3.
+**[Descarga oficial 1.0 STABLE en GitHub](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/1.0-STABLE)** · [SHA-256 KDE](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/1.0-STABLE/AyusOS-NixOS-1.0-STABLE-kde.iso.sha256) · [SHA-256 Xfce](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/1.0-STABLE/AyusOS-NixOS-1.0-STABLE-xfce.iso.sha256). Copia completa en SourceForge: publicación y verificación en curso.
 
-**ISO completas en SourceForge (RC4 TESTING, verificadas):** [KDE Plasma](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC4/AyusOS-NixOS-RC4-TESTING-kde.iso) · [SHA-256 KDE](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC4/AyusOS-NixOS-RC4-TESTING-kde.iso.sha256) · [Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC4/AyusOS-NixOS-RC4-TESTING-xfce.iso) · [SHA-256 Xfce](https://downloads.sourceforge.net/project/ayusos-linux/nixos/testing/RC4/AyusOS-NixOS-RC4-TESTING-xfce.iso.sha256).
+**Firma:** [MANIFEST.json](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/1.0-STABLE/MANIFEST.json), [firma original](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/1.0-STABLE/MANIFEST.json.sig) y [clave pública](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/1.0-STABLE/AyusOS-NixOS-PUBLIC-KEY.pem). SHA-256 de la clave PEM: `f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c`. Verifica con `openssl dgst -sha256 -verify AyusOS-NixOS-PUBLIC-KEY.pem -signature MANIFEST.json.sig MANIFEST.json` y comprueba la suma de tu ISO. La firma de descarga no autoriza por sí misma una actualización.
 
-Las dos ISO completas de SourceForge se han descargado de nuevo y comparado íntegramente con las imágenes originales verificadas mediante tamaño y SHA-256. El manifiesto y su firma oficial coinciden con GitHub ([registro de verificación pública](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/53032499734)). La descarga estable predeterminada no se ha cambiado.
+**Novedades:** configuración declarativa, canal propio estable con comprobación diaria persistente y notificaciones, actualizaciones firmadas con aceptación/cancelación y reinicio voluntario; impresión mediante IPP y descubrimiento de impresoras de red, cortafuegos conservado, HP Device Manager libre, SANE, Bazar y Flatpak. Las dos ISO exactas pasan la actualización gráfica y confirmación de arranque en VM. Los ensayos de motor, red y aplicaciones del código anterior no se atribuyen a las nuevas imágenes; consulta [QA-SUMMARY](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/1.0-STABLE/QA-SUMMARY.json).
 
-**Verificación de autenticidad:** descarga el [manifiesto](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/RC4-TESTING/MANIFEST.json), [su firma](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/RC4-TESTING/MANIFEST.json.sig) y la [clave pública](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/download/RC4-TESTING/AyusOS-NixOS-PUBLIC-KEY.pem). Comprueba que `sha256sum AyusOS-NixOS-PUBLIC-KEY.pem` devuelve `f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c` (misma huella que la clave RC2), y verifica con `openssl dgst -sha256 -verify AyusOS-NixOS-PUBLIC-KEY.pem -signature MANIFEST.json.sig MANIFEST.json`. Comprueba la ISO contra el manifiesto. El manifiesto declara `approved:false`, autentica las descargas y no autoriza actualizar el sistema. RC4 lleva el canal desactivado (`null`); no hay migración automática validada desde RC1, RC2 o RC3.
+Instalación UEFI, conexión a Internet y aprovisionamiento Flatpak durante la instalación. No se garantiza cada GPU/impresora/escáner físico y no se ha validado migración automática desde RC4. Prueba primero en una VM nueva.
 
-**Novedades RC4:** avatares Rolling, Hacker y Blasón; Rolling predeterminado para cuentas nuevas, sin sobrescribir preferencias. HP Device Manager libre, panel Plasma no flotante con miniaplicaciones flotantes y Bazar con transacciones nativas verificadas. Conserva CUPS, escáner SANE con Skanlite KDE o Escáner de documentos Xfce, Thunderbird en español, acceso SMB cliente en Dolphin y Thunar. Instalación Calamares requiere Internet; qBittorrent e ISO Image Writer Flatpak se provisionan en línea, con reintento de pendientes. Tras instalar ambas apps se probaron offline. No están incorporadas a Live offline. GCC/G++ bajo demanda.
+**Históricas**: [RC4 TESTING](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC4-TESTING) · [RC3](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC3-TESTING) · [RC2](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC2-TESTING) · [RC1](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING).
 
-Las [RC3 TESTING](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC3-TESTING), [RC2 TESTING](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC2-TESTING) y [RC1 TESTING](https://github.com/julioayusoalende-hue/AyusOS-NixOS/releases/tag/RC1-TESTING) permanecen históricas. RC4 no sustituye a Debian ni Rolling estables. Recomendamos una VM nueva. No se garantiza hardware físico, BIOS, impresoras, escáneres físicos, NAS reales ni NVIDIA privativo.
-
-[Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki)
+[Web oficial](https://julioayusoalende-hue.github.io/AyusOS-Linux/) · [Wiki](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki) · [Comunidad oficial r/AyusOS](https://www.reddit.com/r/AyusOS/)
 
 | KDE Plasma | Xfce |
 | --- | --- |
@@ -47,7 +44,7 @@ servicio con DRM o dispositivo sin probarlo.
 
 **Bazaar** es la tienda Flatpak de KDE y Xfce. En español aparece como **Bazar**. KDE excluye Discover y Xfce prescinde de GNOME Software. Tras instalar
 AyusOS, el sistema inicia la descarga desde Flathub en segundo plano para todos
-los usuarios. En RC2, ambos escritorios muestran el lanzador desde el primer inicio y explican el estado si aún no está instalado. Hace falta
+los usuarios. KDE y Xfce incorporan un acceso visible desde el primer inicio: explica el estado si Bazar todavía no está instalado. Hace falta
 conexión a Internet y espacio para las bibliotecas y extensiones compartidas.
 La sesión live no descarga Bazaar.
 
@@ -73,8 +70,17 @@ la instalación, los indicadores inferiores permiten cambiar de consejo.
   PNG renderizados directamente a **3840 × 2160**, sin ampliar un raster menor.
 - Colección: 13 parejas, incluida Cumbre de Jade y los originales de Rolling.
 - Resaltado: **RGB 25,181,121 / #19b579**.
-- KDE conserva el esquema AyusOSRolling y el tema global. RC2 incorpora panel inferior centrado de 44 px, animaciones ajustadas y preferencias iniciales de Dolphin. Chromium usa Aguamarina inicialmente.
-- Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal. RC2 dispone de un panel inferior único de 44 px, los mismos siete accesos equivalentes, indicadores compactos y un separador nativo para centrar el grupo inicial. La posición puede variar si cambian los indicadores; los perfiles existentes conservan sus ajustes.
+- KDE conserva el esquema AyusOSRolling y el tema global. La edición prepara el panel
+  centrado, nuevos lanzadores, animaciones y preferencias de Dolphin; Chromium
+  tiene el tema Aguamarina inicial, con apariencia del dispositivo. Véase
+  [la matriz de pruebas de RC2](docs/RC2-DESKTOP.md).
+- Xfce adapta Greybird-dark a los mismos colores e iconos AyusOS · Papirus Teal.
+  En esta revisión, prepara un panel inferior único de 44 px, menú AyusOS,
+  tareas mediante iconos y accesos equivalentes a KDE (Thunar y Terminal de Xfce),
+  bandeja compacta, reloj y mostrar escritorio. El separador de equilibrio
+  nativo centra el grupo inicial y es removible desde las preferencias del panel.
+  Los perfiles existentes conservan sus ajustes.
+  El panel nativo de Xfce no reproduce literalmente el efecto flotante de Plasma.
 - SDDM y LightDM usan Quietud de Jade oscuro. La adaptación de Xfce cubre GTK 3;
   GTK 4/libadwaita y el acabado completo necesitan pruebas gráficas.
 
@@ -86,19 +92,26 @@ Para regenerarla: instalar `CairoSVG==2.9.1` y ejecutar
 ## Instalación y mantenimiento
 
 Calamares permite seleccionar KDE o Xfce desde cualquiera de las dos imágenes.
-Esta edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados para
+Esta primera edición requiere **UEFI y Btrfs**. Crea subvolúmenes separados para
 raíz, `/home`, `/nix`, registros, caché y el punto de fábrica. Ofrece LUKS2.
 La instalación es en línea y requiere conexión a los cachés de Nix.
 
-La antigua RC2 usa un canal HTTPS firmado separado, con clave pública fijada y comprobación diaria persistente. Solo prepara automáticamente actualizaciones aprobadas y compatibles con la revisión permitida, en alimentación de red. No activa servicios ni fuerza el reinicio; una notificación permite posponerlo o reiniciar. El aviso inicial firmado no aprueba ninguna actualización. RC1 conserva su canal y comportamiento anteriores. RC3 y RC4 mantienen desactivado el canal de sistema (no hay aprobación de actualización); Flatpak mantiene sus propios temporizadores.
-
-Incluye limpieza de generaciones, scrub, instantáneas y copias cifradas con Restic. **Las copias externas necesitan un destino confirmado, UUID y credenciales reales; no están activas sin configurarlos.** El canal no distribuye módulos ni servicios arbitrarios. Los saltos de rama mayor y la migración entre candidatas precisan un mecanismo firmado probado por separado.
+La versión 1.0 estable instala el canal STABLE activo, con índice firmado mediante la clave original. La comprobación diaria persistente detecta revisiones aprobadas y verificadas; el actualizador prepara el cambio únicamente tras la aceptación del usuario. El índice inicial está firmado, sin revisiones nuevas todavía. Las RC TESTING conservan su propio estado y no migran automáticamente.
+No reinicia por sí sola. La generación nueva se usará
+al reiniciar con consentimiento y las anteriores seguirán disponibles en GRUB.
+Flatpak mantiene sus propios temporizadores. Incluye limpieza de generaciones,
+scrub, instantáneas y soporte de backups cifrados con Restic. **Las copias
+externas no están activas sin elegir un destino y credenciales reales.** La
+actualización firmada solo distribuye revisiones Nixpkgs y un catálogo limitado,
+no módulos ni servicios arbitrarios. Los saltos de rama mayor y las migraciones
+entre candidatas requieren una validación independiente. La publicación desatendida con firma independiente y las migraciones mayores automáticas están pendientes de validación operativa. No hay rollback
+por detección automática de un fallo de arranque.
 
 [Detalles del mantenimiento y copias](docs/MAINTENANCE.md).
 
 ## Restablecimiento de fábrica
 
-Calamares guarda el estado inicial tras configurar las cuentas. El punto de
+Calamares descarga las dos apps Flatpak seleccionadas desde Flathub durante la instalación en línea, antes de guardar el estado inicial. Si la descarga falla, el sistema arranca y reintenta automáticamente; no están incluidas en el USB Live. Calamares guarda el estado inicial tras configurar las cuentas y ese aprovisionamiento. El punto de
 fábrica es independiente de las instantáneas de mantenimiento y tiene un GC root
 que protege la generación original.
 
@@ -112,7 +125,8 @@ La operación se realiza desde el USB, sobre la instalación desmontada.
 La recuperación experimental requiere habilitación explícita. Si se interrumpe
 el proceso, systemd vuelve a iniciarlo. Después de un apagado, el USB puede
 continuar con `ayusos.resume=UUID`. Consulta la guía antes de utilizarlo.
-Los dos perfiles RC2 superaron ensayos de recuperación con Btrfs real en máquinas virtuales, incluyendo un corte controlado y protección de un segundo disco. Borrar archivos mediante recuperación no equivale a un borrado seguro; no sustituye a una copia externa.
+Hay pruebas unitarias de planificación, validación y conservación/borrado con
+comandos de disco simulados; no sustituyen ensayos con Btrfs real ni cortes de luz.
 [Diseño y matriz de validación](docs/FACTORY-RESET.md).
 
 ## Arranque

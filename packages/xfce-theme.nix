@@ -10,6 +10,8 @@ pkgs.runCommand "ayusos-xfce-theme" {} ''
 @define-color link_color #59e3aa;
 selection { background-color: #19b579; color: #fcfcfc; }
 *:selected { background-color: #19b579; color: #fcfcfc; }
+/* Only the native PulseAudio panel button; other apps and launchers stay unchanged. */
+#pulseaudio-button image { -gtk-icon-transform: scale(0.6875); }
 EOF
   cp -rL ${pkgs.greybird}/share/themes/Greybird-dark/xfwm4/. $out/share/themes/AyusOS-Rolling/xfwm4/
   chmod -R u+w $out

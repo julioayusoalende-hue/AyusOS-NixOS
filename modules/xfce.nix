@@ -35,7 +35,11 @@ in {
   };
   services.displayManager.defaultSession = lib.mkDefault "xfce";
   # Xfce already includes Mousepad, Parole, Ristretto and Thunar.
-  environment.systemPackages = with pkgs; [ atril xarchiver greybird ];
+  environment.systemPackages = with pkgs; [
+    atril xarchiver greybird xfce4-docklike-plugin simple-scan
+    (import ../packages/bazaar-panel.nix { inherit pkgs; desktop = "xfce"; })
+    (import ../packages/xfce-balance-spacer.nix { inherit pkgs; })
+  ];
   programs.thunar.plugins = [
     # Thunar looks for the adapter under the plugin's own libexec directory.
     (pkgs.thunar-archive-plugin.overrideAttrs (old: {
@@ -46,6 +50,11 @@ in {
     }))
   ];
   environment.pathsToLink = [ "/share/themes" ];
+  # The upstream panel migration loads default.xml only when the user's
+  # panel layout is absent. Docklike likewise reads this vendor rc only
+  # until its per-user plugin preferences exist. No autostart rewrite.
+  environment.etc."xdg/xfce4/panel/default.xml".source = ../config/xfce-panel.xml;
+  environment.etc."xdg/xfce4/panel/docklike.rc".source = "${branding}/etc/xdg/xfce4/panel/docklike.rc";
   environment.etc."xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml".text = ''
     <?xml version="1.0" encoding="UTF-8"?>
     <channel name="xsettings" version="1.0">
