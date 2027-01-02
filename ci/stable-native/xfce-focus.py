@@ -50,7 +50,7 @@ def subject(mode,notice_path):
     os.environ.clear();os.environb.update(display);os.environ['HOME']=user.pw_dir
     return int(agent.name),ident
 
-def window(pid,xlib,reslib):
+def window(pid,xlib,reslib,diagnose=False):
     x=c.CDLL(xlib);res=c.CDLL(reslib)
     ptr=c.c_void_p;word=c.c_ulong;integer=c.c_int;ref=c.byref
     def fn(name,out,*types):
@@ -68,6 +68,24 @@ def window(pid,xlib,reslib):
         need(rc==0 and bits.value==fmt and n.value and not left.value and data.value,'PROPERTY')
         if fmt==8:return c.string_at(data,n.value)
         return list((word*n.value).from_address(data.value))
+    if diagnose:
+        def optional(win,key,fmt):
+            try:return prop(win,key,fmt)
+            except SystemExit:return []
+        active=optional(root,'_NET_ACTIVE_WINDOW',32)
+        clients=optional(root,'_NET_CLIENT_LIST',32)
+        focus=word();revert=integer()
+        fn('XGetInputFocus',integer,ptr,ptr,ptr)(d,ref(focus),ref(revert))
+        print('AUTH_X11','active='+('MISSING' if not active else 'MULTIPLE' if len(active)!=1 else 'NONE' if active[0]==0 else 'RESERVED' if active[0]==1 else 'PRESENT'),
+              'focus='+('NONE' if not focus.value else 'POINTER_ROOT' if focus.value==1 else 'WINDOW'),
+              'clients='+str(len(clients)),flush=True)
+        for win in clients:
+            if optional(win,'_NET_WM_PID',32)!=[pid]:continue
+            states=optional(win,'_NET_WM_STATE',32)
+            print('AUTH_X11_AGENT_HINT','active='+str(active==[win]),'direct_focus='+str(focus.value==win),
+                  'hidden='+str(atom('_NET_WM_STATE_HIDDEN') in states),
+                  'modal='+str(atom('_NET_WM_STATE_MODAL') in states),
+                  'title_match='+str(optional(win,'_NET_WM_NAME',8) in (b'Autenticar',b'Authenticate')),flush=True)
     active=prop(root,'_NET_ACTIVE_WINDOW',32)
     need(len(active)==1 and active[0]>1,'ACTIVE')
     w=active[0]
@@ -92,8 +110,12 @@ def window(pid,xlib,reslib):
 
 if __name__=='__main__':
     try:
-        mode,notice,xlib,reslib=sys.argv[1:]
+        mode,notice,xlib,reslib=sys.argv[1:5]
+        diagnose=sys.argv[5:]==["diagnose"]
         pid,ident=subject(mode,notice)
+        if diagnose:
+            window(pid,xlib,reslib,True)
+            sys.exit("AUTH_X11_GUARD_MATCH_NO_INPUT")
         token=hashlib.sha256(repr((ident,window(pid,xlib,reslib))).encode()).hexdigest()
         print('XFCE_AUTH_FOCUS',token)
     except Exception:
