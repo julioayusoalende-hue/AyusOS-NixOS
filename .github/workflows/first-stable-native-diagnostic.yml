@@ -3,28 +3,28 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-6f2a192-kde-auth-native-v29]
+    branches: [ci/first-stable-6f2a192-xfce-auth-native-v30]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-6f2a192-kde-auth-native-v29
+  group: first-stable-6f2a192-xfce-auth-native-v30
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-kde-auth-native-v29' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-xfce-auth-native-v30' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
-          - desktop: kde
+          - desktop: xfce
             scope: gui-consent
-            artifact_id: 18441508831
-            artifact_zip_sha: 3ae8319a1eaee502b839e0753a9f985f83c1c1b4f545eb5ea463c7923ebb12eb
-            iso_sha: fbd033b897c063fef2500c4efa61e68afab3537f351b39e269715827464a9f45
-            iso_bytes: 5353463808
+            artifact_id: 18441957315
+            artifact_zip_sha: e288e3645a3db15c36ef33c37ea5b49b1004c8b90e23b11d0473624b945f19c1
+            iso_sha: 38de0716798d0657d3a50b5226c0969a14172d1f9aebce556bf77e465f56e6e0
+            iso_bytes: 4538419200
     env:
       EDITION: ${{ matrix.desktop }}
       SCOPE: ${{ matrix.scope }}
@@ -74,7 +74,7 @@ jobs:
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = b1def6b1364a667f1704ef3edf4bedcd40454db0
+          test "$(git -C harness rev-parse HEAD^)" = 58b6d7fe0284762312477e39f03f5f40ad0300c1
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"

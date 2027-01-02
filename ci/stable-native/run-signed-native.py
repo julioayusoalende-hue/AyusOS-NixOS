@@ -180,6 +180,56 @@ PYMENU'''
         lab.click_text(r'^aceptar$|^ok$',timeout=35,region=region,tag='actual-status-menu-accept')
     def consent_cancel():
         lab.click_text(r'^mas tarde$|^later$',timeout=35,region=(.20,.20,.80,.85),tag='actual-consent-cancel')
+    def xfce_auth(label,cancel):
+        mode={'^preparar actualizacion$':'apply','^confirmar arranque$':'confirm'}[label]
+        guard=Path(__file__).with_name('xfce-focus.py').read_text()
+        probe=RUNNER+r"""
+x=/nix/store/61yis2ssz66hfs3lkk5drff1byf5dx31-libx11-1.8.14
+r=/nix/store/r82i7b43l0axrsqvvqh6knw51qb7fh49-libxres-1.2.3
+for lib in "$x" "$r"; do grep -Fxq "$lib" <<< "$paths" || exit 4; done
+"$p" -I -B - MODE NOTICE "$x/lib/libX11.so.6" "$r/lib/libXRes.so.1" <<'PYFOCUS'
+""".replace('MODE NOTICE',mode+' '+N)+guard+'\nPYFOCUS'
+        def focus():
+            start=time.monotonic()
+            report=cmd(probe,timeout=12,check=False)
+            if time.monotonic()-start>3:return None
+            match=re.fullmatch(r'XFCE_AUTH_FOCUS ([a-f0-9]{64})',report.strip())
+            return match[1] if lab.last_guest_rc==0 and match else None
+        end=time.monotonic()+45
+        while time.monotonic()<end:
+            token=focus()
+            if token:break
+            time.sleep(.5)
+        else:raise TimeoutError('XFCE agent, request or X11 focus unverified')
+        def require_same():
+            if focus()!=token:raise RuntimeError('XFCE authentication focus changed')
+        if cancel:
+            require_same()
+            lab.key('esc')
+            cmd(RUNNER+r''' "$p" -I -B - <<'PYCANCEL'
+import os,pathlib,pwd,time
+uid=pwd.getpwnam('rc3test').pw_uid
+for _ in range(40):
+    found=0
+    for p in pathlib.Path('/proc').iterdir():
+        if not p.name.isdigit():continue
+        try:
+            if p.stat().st_uid!=uid or pathlib.Path(os.readlink(p/'exe')).name not in ('zenity','.zenity-wrapped'):continue
+            a=(p/'cmdline').read_bytes().split(b'\0')
+            if (b'--info' in a and '--title=AyusOS · Actualizaciones'.encode() in a and
+                '--text=Autorización cancelada o no disponible. No se ha confirmado ningún cambio.'.encode() in a):found+=1
+        except OSError:continue
+    if found==1:break
+    time.sleep(.25)
+else:raise SystemExit('XFCE cancellation outcome unverified')
+PYCANCEL''',timeout=20)
+            close_info()
+            return
+        for char in PASSWORD:
+            require_same()
+            lab.type_text(char)
+        require_same()
+        lab.key('ret')
     def gui_action(label,confirm=True,auth_cancel=False):
         status_menu_click(label,'actual-status-menu-action')
         lab.wait_text(r'mas tarde|later',timeout=40,region=(.20,.20,.80,.85),tag='actual-default-cancel-consent')
@@ -193,6 +243,7 @@ if ! test -x "$p" || ! test -u "$p" || ! test "$(stat -Lc %u "$p")" = 0; then
   exit 1
 fi""")
         lab.click_text(label,timeout=40,region=(.20,.20,.80,.85),tag='actual-explicit-confirm')
+        if lab.desktop=='xfce':return xfce_auth(label,auth_cancel)
         # Genuine PolKit authentication; no permissive rule, no password in logs.
         try:
             lab.wait_text(r'contrasena|password|autenticar|authenticate',timeout=60,tag='lab-real-polkit')
