@@ -150,7 +150,19 @@ test -x "$launcher"
 grep -Fxq "Exec=$launcher --status" "$entry"
 grep -Fxq 'Name=AyusOS · Actualizaciones' "$entry"
 ''')
-        lab.launch_gui('/run/current-system/sw/bin/ayusos-stable-update-gui --status')
+        # V31's actual Xfce capture showed ampersands instead of slash and
+        # slash instead of hyphen: the installed graphical keymap is US,
+        # not the Spanish physical mapping selected for the installer.
+        # Save only this harmless command, before any authentication prompt.
+        lab.gui()
+        lab.key('alt-f2');time.sleep(2)
+        lab.type_text('/run/current-system/sw/bin/ayusos-stable-update-gui --status',layout='us')
+        time.sleep(2)
+        launch_text=lab.fulltext()
+        launch_match='/run/current-system/sw/bin/ayusos-stable-update-gui--status' in re.sub(r'\s+','',launch_text)
+        lab.screen('actual-status-command-verified' if launch_match else 'actual-status-command-unverified')
+        print('NATIVE_DESKTOP_COMMAND_OCR_MATCH',launch_match,flush=True)
+        lab.key('ret');time.sleep(3)
         print('NATIVE_STATUS_EXACT_DESKTOP_EXEC_LAUNCHED_VIA_GUI',flush=True)
         expected={'^preparar actualizacion$':'Preparar actualización',
                   '^confirmar arranque$':'Confirmar arranque',
