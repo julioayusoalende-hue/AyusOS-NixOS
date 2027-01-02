@@ -18,7 +18,7 @@ def adapt(root,pem,*,candidate):
       'config/release-identity.json':[(PROD,LAB,1)],
       'config/stable-channel.json':[(PROD,LAB,1),(URL,LAB_URL,1),(PIN,key,1),('"autoApply":true','"autoApply":false',1)],
       'scripts/stable_update.py':[(URL,LAB_URL,1),(PIN,key,1)],
-      'modules/maintenance.nix':[(PROD,LAB,5),(URL,LAB_URL,1),(PIN,key,1)],
+      'modules/maintenance.nix':[(PROD,LAB,1 if candidate else 5),(URL,LAB_URL,1),(PIN,key,1)],
       'modules/common.nix':[(PROD,LAB,1)],
     }
     if candidate:replacements.update({

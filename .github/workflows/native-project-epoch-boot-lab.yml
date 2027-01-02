@@ -3,16 +3,16 @@
 name: Native encrypted project migration, successor and installed cleanup service (no release)
 on:
   push:
-    branches: [ci/native-project-epoch-cleanup-service-lab-v1]
+    branches: [ci/native-project-epoch-cleanup-service-lab-v2]
 permissions:
   contents: read
   actions: read
 concurrency:
   group: native-project-epoch-cleanup-service-lab-v1
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/native-project-epoch-cleanup-service-lab-v1' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/native-project-epoch-cleanup-service-lab-v2' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
