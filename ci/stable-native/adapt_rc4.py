@@ -150,14 +150,20 @@ def status_desktop_launch(text):
   test -n "$gio_entry"
   # The root probe exports LC_ALL=C. Zenity parses UTF-8 option values
   # through GLib's locale converter before creating its window.
-  as_user "$python" -I -B -c 'import locale,os
-print("NATIVE_STATUS_INHERITED_LC_ALL_C",os.environ.get("LC_ALL")=="C")'
-  as_user env LC_ALL=es_ES.UTF-8 "$python" -I -B -c 'import locale
+  # NixOS i18n.nix sessionVariables. runuser is not a desktop login.
+  archive=/run/current-system/sw/lib/locale/locale-archive
+  test -f "$archive"
+  as_user "$python" -I -B -c 'import os
+print("NATIVE_STATUS_INHERITED_LC_ALL_C",os.environ.get("LC_ALL")=="C")
+print("NATIVE_STATUS_ARCHIVE_READABLE",os.access(os.environ.get("LOCALE_ARCHIVE",""),os.R_OK),"LOCPATH_SET",bool(os.environ.get("LOCPATH")))'
+  status_env=(env -u LOCPATH -u LOCALE_ARCHIVE_2_27 LOCALE_ARCHIVE="$archive" LC_ALL=C.UTF-8)
+  as_user "${status_env[@]}" "$python" -I -B -c 'import locale,os
+if not os.access(os.environ["LOCALE_ARCHIVE"],os.R_OK):raise SystemExit("Unreadable NixOS locale archive")
 locale.setlocale(locale.LC_ALL,"")
 charset=locale.nl_langinfo(locale.CODESET)
 if charset!="UTF-8":raise SystemExit("Status launcher needs UTF-8")
 print("NATIVE_STATUS_LAUNCH_CHARSET",charset)'
-  as_user env LC_ALL=es_ES.UTF-8 "$gio_entry" launch "$entry"
+  as_user "${status_env[@]}" "$gio_entry" launch "$entry"
   echo NATIVE_STATUS_EXACT_DESKTOP_ENTRY_LAUNCHED_AS_ACTIVE_USER
   ;;
 """
