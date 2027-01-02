@@ -69,7 +69,14 @@ def prepare(old):
     # Materialize exact reviewed candidate, then normalize with the frozen
     # installer. No externally supplied executable runs before test protocol.
     raw_dir=R/'candidate-raw';raw_dir.mkdir(mode=0o700)
-    cmd('tar','-xf',candidate_tar,'-C',raw_dir)
+    # Git archive emits group-writable modes by default. Extract into this
+    # private disposable root with root ownership and a restrictive umask;
+    # the production installer must continue rejecting writable payloads.
+    cmd('tar','--no-same-owner','--no-same-permissions','-xf',candidate_tar,'-C',raw_dir,umask=0o022)
+    import stat
+    for entry in raw_dir.rglob('*'):
+        info=entry.lstat()
+        assert info.st_uid==0 and (stat.S_ISLNK(info.st_mode) or not info.st_mode&0o022), entry.relative_to(raw_dir)
     sys.path.insert(0,str(SOURCE/'installer'))
     import target as installer
     target=R/'candidate-normalized';installer.copy_managed_payload(raw_dir,target)
