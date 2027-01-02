@@ -645,7 +645,7 @@ def main():
     state=Path('/var/lib/ayusos')
     args=sys.argv[1:]
     apply=len(args)==2 and args[0]=='--apply' and re.fullmatch(P.DIGEST,args[1])
-    if not apply and args not in ([],['--check-only'],['--recover'],['--confirm-booted'],['--recover-orphan'],['--restore-rollback']):
+    if not apply and args not in ([],['--check-only'],['--recover'],['--confirm-booted'],['--recover-orphan'],['--restore-rollback'],['--cleanup']):
         raise SystemExit('Argumento no admitido.')
     tx=StableTransaction(Path('/etc/nixos'),state,Path('/nix/var/nix/profiles/system'),
                          Path('/run/booted-system'),Path('/proc/sys/kernel/random/boot_id'),local)
@@ -671,6 +671,13 @@ def main():
         U.subprocess.run=quiet_run
         try:
             tx.set_trust(key,cfg)
+            if args==['--cleanup']:
+                import guarded_cleanup
+                try:
+                    print(guarded_cleanup.clean(tx,key,cfg,fd,run=U.subprocess.run))
+                except U.PowerUnavailable:
+                    print('cleanup-held')
+                return
             epoch_runtime.require(tx,key,cfg,fd)
             authorized=True
             if args==['--recover-orphan']:
@@ -687,6 +694,8 @@ def main():
         finally:
             U.subprocess.run=real_run
     except BlockingIOError:
+        if args==['--cleanup']:
+            print('cleanup-held');return
         raise SystemExit('Mantenimiento en curso.')
     except Exception:
         if not authorized:raise

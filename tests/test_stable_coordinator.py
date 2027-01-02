@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import test_stable_transaction_fixture as F
 from test_epoch_cli_stdout import EpochCliStdout  # include CLI status contract in normal flake gate
+from test_cleanup_plan import Plan
+from test_guarded_cleanup import Guard
 import stable_policy as P
 import stable_update as S
 import update_notifications as N

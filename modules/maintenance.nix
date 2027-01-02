@@ -40,6 +40,8 @@ let
   stableSource = pkgs.runCommand "ayusos-stable-update-source" {} ''
     mkdir -p "$out"
     cp ${../scripts/epoch_runtime.py} "$out/epoch_runtime.py"
+    cp ${../scripts/cleanup_plan.py} "$out/cleanup_plan.py"
+    cp ${../scripts/guarded_cleanup.py} "$out/guarded_cleanup.py"
     cp ${../scripts/project_legacy_update.py} "$out/project_legacy_update.py"
     cp ${../scripts/native_preflight.py} "$out/native_preflight.py"
     cp ${../scripts/stage_source.py} "$out/stage_source.py"
@@ -193,22 +195,13 @@ in {
       timerConfig = { OnCalendar = "daily"; Persistent = true; RandomizedDelaySec = "2h"; };
     };
     systemd.services.ayusos-cleanup = {
-      description = "Limpiar el almacén conservando ocho generaciones";
-      serviceConfig = { Type = "oneshot"; Nice = 19; IOSchedulingClass = "idle"; };
-      path = [ pkgs.nix pkgs.util-linux ];
-      script = ''
-        exec 9>/var/lib/ayusos/maintenance.lock
-        flock -n 9 || exit 0
-        # Epoch 1 LAB: no pruning even if marker, proof or roots disappear.
-        exit 0
-        test ! -e /var/lib/ayusos/update.json && test ! -L /var/lib/ayusos/update.json || exit 0
-        # Uncommitted/unknown transaction or missing marker with surviving roots: preserve.
-        test ! -e /var/lib/ayusos/stable-protected.json && test ! -L /var/lib/ayusos/stable-protected.json || exit 0
-        test ! -e /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-previous && test ! -L /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-previous || exit 0
-        test ! -e /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-candidate && test ! -L /nix/var/nix/gcroots/ayusos-stable-1.0-STABLE-candidate || exit 0
-        nix-env --profile /nix/var/nix/profiles/system --delete-generations +8
-        nix-store --gc
-      '';
+      description = "Limpiar el almacén conservando ocho generaciones y las protegidas";
+      unitConfig.ConditionPathExists = [ "/etc/ayusos/stable-channel.json" "!/etc/ayusos/live" ];
+      after = [ "ayusos-stable-update-recover.service" ];
+      serviceConfig = {
+        Type = "oneshot"; Nice = 19; IOSchedulingClass = "idle"; TimeoutStartSec = "40min";
+        ExecStart = "${stableUpdate}/bin/ayusos-stable-update --cleanup";
+      };
     };
     systemd.timers.ayusos-cleanup = {
       wantedBy = [ "timers.target" ];
