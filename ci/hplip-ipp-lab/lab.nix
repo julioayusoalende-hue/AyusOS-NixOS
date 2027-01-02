@@ -8,7 +8,8 @@ let
     patches = (old.patches or []) ++ [ ./hplip-ipp-discovery.patch ];
     postPatch = (old.postPatch or "") + ''
       substituteInPlace base/avahi.py \
-        --replace-fail "'avahi-browse', '-kprt', service" "'${lib.getExe' pkgs.avahi "avahi-browse"}', '-kprt', service" \
+        --replace-fail "'avahi-browse', '-prt', service" "'${lib.getExe' pkgs.avahi "avahi-browse"}', '-prt', service" \
+        --replace-fail "'avahi-browse', '-kprt', '_printer._tcp'" "'${lib.getExe' pkgs.avahi "avahi-browse"}', '-prt', '_printer._tcp'" \
         --replace-fail "'ip', '-j', '-4', 'route'" "'${lib.getExe' pkgs.iproute2 "ip"}', '-j', '-4', 'route'"
     '';
   });
@@ -75,9 +76,11 @@ in {
       ip = printer.succeed("ip -4 -o addr show dev eth1 | awk '{print $4}' | cut -d/ -f1").strip()
       bad = impostor.succeed("ip -4 -o addr show dev eth1 | awk '{print $4}' | cut -d/ -f1").strip()
       assert ip and bad and ip != bad
-      client.wait_until_succeeds("avahi-browse -kprt _ipp._tcp | grep -F 'HP DeskJet 2700 series LAB'")
-      client.wait_until_succeeds("avahi-browse -kprt _ipp._tcp | grep -F 'HP spoof LAB'")
-      client.succeed("avahi-browse -kprt _printer._tcp | tee /tmp/legacy; ! grep -F 'HP DeskJet 2700' /tmp/legacy")
+      client.succeed("avahi-browse --help | grep -F -- '--parsable'")
+      client.wait_until_succeeds("avahi-browse -rt _ipp._tcp | grep -F 'HP DeskJet 2700 series LAB'", timeout=40)
+      client.wait_until_succeeds("avahi-browse -rt _ipp._tcp | grep -F 'HP spoof LAB'", timeout=40)
+      client.succeed("avahi-browse -prt _ipp._tcp >/tmp/ipp-records && cat /tmp/ipp-records")
+      client.succeed("avahi-browse -rt _printer._tcp >/tmp/legacy && ! grep -F 'HP DeskJet 2700' /tmp/legacy")
       client.succeed(f"snmpget -v1 -c public {ip} ${oid} | grep -F 'HP DeskJet 2700 series'")
       manual = client.succeed(f"hp-makeuri {ip}")
       assert f"?ip={ip}" in manual, manual

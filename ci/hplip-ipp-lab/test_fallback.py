@@ -15,7 +15,9 @@ def row(ip,txt='"ty=HP DeskJet 2700 series"',iface='wlan0',service='_ipp._tcp',f
 class Cases(unittest.TestCase):
     def run_candidate(self, rows, route=None, second=()):
         def runner(args, **kw):
-            if args[0]=='avahi-browse': return types.SimpleNamespace(stdout=('\n'.join(rows if args[-1]=='_ipp._tcp' else second)).encode())
+            if args[0]=='avahi-browse':
+                self.assertEqual(args[1], '-prt')
+                return types.SimpleNamespace(stdout=('\n'.join(rows if args[-1]=='_ipp._tcp' else second)).encode())
             ip=args[-1]; return types.SimpleNamespace(stdout=json.dumps(route(ip) if route else [{'dev':'wlan0','dst':ip}]).encode())
         with patch.object(socket,'if_nametoindex',return_value=1),patch.object(subprocess,'run',side_effect=runner):return candidate()
     def test_hp(self):self.assertEqual(self.run_candidate([row('192.168.3.22')]),('192.168.3.22',))

@@ -18,7 +18,7 @@
 +    checked = set()
 +    for service in ('_ipp._tcp', '_ipps._tcp'):
 +        try:
-+            result = subprocess.run(['avahi-browse', '-kprt', service],
++            result = subprocess.run(['avahi-browse', '-prt', service],
 +                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
 +                                    timeout=6, check=True)
 +        except (OSError, subprocess.SubprocessError):
