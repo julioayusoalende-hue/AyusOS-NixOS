@@ -298,8 +298,15 @@ fi""")
 """.replace('MODE NOTICE',mode+' '+N)+guard+'\nPYFOCUS',timeout=15,check=False)
                 raise
         # KDE: require both the real desktop agent route and visible prompt.
-        lab.wait_text(r'se necesita autenticacion|authentication required|contrasena|password',timeout=60,tag='lab-real-polkit')
+        # The actual post-reboot KDE prompt can split the title and lose
+        # its leading characters in OCR; require the observed suffix plus
+        # the explanatory text and exact confirm operation, and both buttons.
+        lab.wait_text(r'(?:se necesita|esita) autenticacion|authentication required|contrasena|password',timeout=60,tag='lab-real-polkit')
         lab.wait_text(r'authentication is needed to run|se necesita autenticacion para ejecutar',timeout=30)
+        if route_mode=='confirm':
+            lab.wait_text(r'confirm[-–— ]booted',timeout=30)
+        lab.wait_text(r'\baceptar$|\bok$',timeout=30,region=(.15,.1,.85,.85))
+        lab.wait_text(r'\bcancelar$|\bcancel$',timeout=30,region=(.15,.1,.85,.85))
         if not desktop_peer(route_observation()):
             raise RuntimeError('Graphical authentication route changed; no input')
         if auth_cancel:

@@ -3,28 +3,22 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-6f2a192-localized-auth-v33]
+    branches: [ci/first-stable-6f2a192-kde-confirm-v34]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-6f2a192-localized-auth-v33
+  group: first-stable-6f2a192-kde-confirm-v34
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-localized-auth-v33' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-kde-confirm-v34' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
-          - desktop: xfce
-            scope: gui-consent
-            artifact_id: 18441957315
-            artifact_zip_sha: e288e3645a3db15c36ef33c37ea5b49b1004c8b90e23b11d0473624b945f19c1
-            iso_sha: 38de0716798d0657d3a50b5226c0969a14172d1f9aebce556bf77e465f56e6e0
-            iso_bytes: 4538419200
           - desktop: kde
             scope: gui-consent
             artifact_id: 18441508831
@@ -80,7 +74,7 @@ jobs:
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = d52b437c1578f11590b29b00d150811c7959fde6
+          test "$(git -C harness rev-parse HEAD^)" = 230f1d2f7e7f08fa43e3e702b954e5aacbb58e3d
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"
