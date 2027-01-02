@@ -99,6 +99,48 @@ def prepare(old):
     protected=R/'project-authenticated';protected.mkdir(mode=0o700)
     code=T.authenticate_copy(launcher,sig,pem,tools['openssl'],protected,expected_pin=sha(pem))
     env={'PATH':paths+':'+str(BOOT.resolve()/'sw/bin'),'HOME':'/root','LANG':'C.UTF-8','TERM':'linux'}
+    # Diagnostic only on the already-guarded synthetic, disposable VM.
+    # Run exact reviewed projection with exactly the authenticated launcher's
+    # environment, on both old and newly verified candidate configuration.
+    # Do not let production evaluations disclose stderr on real installations.
+    import effective_proof as E,stage_source as S,shutil
+    import project_migration as PM
+    diag_stage=None
+    def diag_eval(path,label,selected_env):
+        def traced(args,**kw):
+            try:
+                return subprocess.run(args,env=selected_env,**kw)
+            except subprocess.CalledProcessError as e:
+                report=(e.stderr or b'') if isinstance(e.stderr,bytes) else str(e.stderr or '').encode()
+                print('NATIVE_PROJECT_DIAGNOSTIC',label,'exit',e.returncode,report[-6000:].decode(errors='replace'),flush=True)
+                raise
+            except OSError as e:
+                print('NATIVE_PROJECT_DIAGNOSTIC',label,type(e).__name__,e.errno,flush=True)
+                raise
+        return E.evaluate(path,run=traced)
+    try:
+        # G.bundle() has already verified the full signed public bridge
+        # and both inventories with the synthetic pinned key.
+        diag_stage,diag_proof=S.create_stage(SOURCE.parent,SOURCE.parent.parent,artifacts['archive.zip'],
+                                      {'manifest':PM.load(artifacts['migration.json'])},owner=0)
+        failures=[]
+        for label,tree in [('old',SOURCE.parent),('candidate',diag_stage)]:
+            try:diag_eval(tree,label+'-launcher-env',env)
+            except ValueError:
+                failures.append(label)
+                # Same synthetic tree, compare the ordinary guest shell
+                # environment for diagnosis. Not a bypass or product run.
+                try:
+                    diag_eval(tree,label+'-guest-env',dict(os.environ))
+                    print('NATIVE_PROJECT_DIAGNOSTIC_INHERITED_ENV_PASS',label,
+                          ','.join(k for k in ('NIX_SSL_CERT_FILE','SSL_CERT_FILE','NIX_REMOTE','NIX_CONFIG','NIX_PATH','XDG_RUNTIME_DIR','USER','LOGNAME') if k in os.environ),flush=True)
+                except ValueError:
+                    print('NATIVE_PROJECT_DIAGNOSTIC_BOTH_ENV_REFUSED',label,flush=True)
+        if failures:raise ValueError('synthetic native projection diagnostic refused: '+','.join(failures))
+        print('NATIVE_PROJECT_DIAGNOSTIC_BOTH_EXACT_PROJECTIONS_PASS',flush=True)
+        S.verify_stage(SOURCE.parent,diag_stage,diag_proof,owner=0,phase='before')
+    finally:
+        if diag_stage is not None:shutil.rmtree(diag_stage.parent)
     run_tty([str(python),'-I','-B',str(code),'--prepare'],env,expected='await-voluntary-boot')
     after=facts();assert after['boot']==before['boot'] and after['bootId']==before['bootId'] and after['selected']!=before['selected']
     assert after['outer']==before['outer'] and after['user']==before['user']
