@@ -1,5 +1,0 @@
----
-type: job
-name: ayusos-default-flatpaks
-interface: python
-script: main.py

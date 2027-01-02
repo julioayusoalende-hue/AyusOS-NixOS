@@ -1,6 +1,0 @@
-Exact original published gallery assets, extracted without conversion from signed AyusOS Rolling branding package:
-AyusOS-Rolling pacman-repo fb8f17857c2a732a40db606edbe2a37867595fb5
-ayusos-branding-2026.12.30.113-1.528639532580001-x86_64.pkg.tar.zst
-SHA256 b39112827a44de34eae6753571420bd1d4b6490a9a3315e248cdf8b976b05658
-Both database and package verified with official release signer 15AB5B29EF10D50B52A5E5B4FD82E34E6FEAD5A0 (primary 6CE1E4751A400903E43BE89C57F5D9D9BB75A13D).
-Original source AyusOS-Linux 0bf2d3923327f1e46941672eb1a38e14e67e7e27, logo and hacker compared byte-for-byte; Blasón is the exact published gallery derivative, not newly modified.
