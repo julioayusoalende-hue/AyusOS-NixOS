@@ -39,12 +39,31 @@ let
   }) sourcePaths);
   stableSource = pkgs.runCommand "ayusos-stable-update-source" {} ''
     mkdir -p "$out"
+    cp ${../scripts/epoch_runtime.py} "$out/epoch_runtime.py"
+    cp ${../scripts/project_legacy_update.py} "$out/project_legacy_update.py"
+    cp ${../scripts/native_preflight.py} "$out/native_preflight.py"
+    cp ${../scripts/stage_source.py} "$out/stage_source.py"
+    cp ${../scripts/profile_adapter.py} "$out/profile_adapter.py"
+    cp ${../scripts/project_seed.py} "$out/project_seed.py"
+    cp ${../scripts/project_operator.py} "$out/project_operator.py"
+    cp ${../scripts/project_operator_cli.py} "$out/project_operator_cli.py"
+    cp ${../scripts/project_plan.py} "$out/project_plan.py"
+    cp ${../scripts/project_evidence.py} "$out/project_evidence.py"
+    cp ${../scripts/project_journal.py} "$out/project_journal.py"
+    cp ${../scripts/project_migration.py} "$out/project_migration.py"
+    cp ${../scripts/public_bridge.py} "$out/public_bridge.py"
+    cp ${../scripts/effective_proof.py} "$out/effective_proof.py"
     cp ${../scripts/stable_update.py} "$out/stable_update.py"
     cp ${../scripts/stable_policy.py} "$out/stable_policy.py"
     cp ${../scripts/stable_files.py} "$out/stable_files.py"
     cp ${../scripts/stable_index.py} "$out/stable_index.py"
     cp ${../scripts/update_system.py} "$out/update_system.py"
   '';
+  projectTransition = pkgs.writeShellApplication {
+    name = "ayusos-project-transition";
+    runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl systemd ];
+    text = ''exec ${pkgs.python3}/bin/python3 -I -B -c 'import sys,runpy;sys.path.insert(0,"'"${stableSource}"'");runpy.run_module("project_operator_cli",run_name="__main__")' "$@"'';
+  };
   stableUpdate = pkgs.writeShellApplication {
     name = "ayusos-stable-update";
     runtimeInputs = with pkgs; [ nix nixos-rebuild coreutils util-linux python3 openssl systemd ];
@@ -123,7 +142,7 @@ in {
     };
     # Calamares uses this same target system package; the timer retries
     # only unfinished provisioning. The live profile does not import it.
-    environment.systemPackages = [ defaultFlatpaks pendingFlatpaks stableUpdate ];
+    environment.systemPackages = [ defaultFlatpaks pendingFlatpaks stableUpdate projectTransition ];
     # Keep provision separate from Bazar: it may already be installed or removed.
     # No live download, no graphical-login dependency, retry missed installs.
     systemd.timers.ayusos-default-flatpaks = {
@@ -180,6 +199,8 @@ in {
       script = ''
         exec 9>/var/lib/ayusos/maintenance.lock
         flock -n 9 || exit 0
+        # Epoch 1 LAB: no pruning even if marker, proof or roots disappear.
+        exit 0
         test ! -e /var/lib/ayusos/update.json && test ! -L /var/lib/ayusos/update.json || exit 0
         # Uncommitted/unknown transaction or missing marker with surviving roots: preserve.
         test ! -e /var/lib/ayusos/stable-protected.json && test ! -L /var/lib/ayusos/stable-protected.json || exit 0

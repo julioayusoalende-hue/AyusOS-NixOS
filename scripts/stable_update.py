@@ -19,6 +19,25 @@ import stable_index as I
 import update_system as U
 
 
+import epoch_runtime
+
+
+def genesis_bytes(raw,local,minimum,accepted_at,*,legacy_applied,legacy_index,target):
+    """Pure encoding AFTER V3 verification. No authority, I/O or dispatch."""
+    index=P.load(raw)
+    if (type(legacy_applied) is not int or not 0<=legacy_applied<=U.MAX_SEQUENCE
+            or type(legacy_index) is not int or not 1<=legacy_index<=U.MAX_SEQUENCE
+            or type(accepted_at) is not int or accepted_at<0
+            or type(index['sequence']) is not int or index['sequence']<=legacy_index
+            or any(type(index[k]) is not int or index[k]!=legacy_applied
+                   for k in ('baseSequence','headSequence'))
+            or index['base']!=target or index['head']!=target
+            or index['edges']!=[] or index['major'] is not None):
+        raise ValueError('Génesis de epoch 1 incompatible.')
+    mark=I.watermark(index,raw,None,local,minimum,accepted_at,applied=legacy_applied)
+    return F.canonical(mark),str(legacy_applied).encode() if legacy_applied else None
+
+
 class StableTransaction(U.Update):
     """Reuse the reviewed next-boot journal, with stricter stable identity."""
     def __init__(self, source, state, profile, booted, boot_id, local, *, gcroots=Path("/nix/var/nix/gcroots"), fixture_root=None):
@@ -27,7 +46,7 @@ class StableTransaction(U.Update):
         self.local=P.identity(json.dumps(local).encode())
         super().__init__(source,state,profile,booted,boot_id=boot_id,channel=U.CURRENT_CHANNEL)
         self.channel=P.CHANNEL
-        suffix='-stable-'+self.local['id']
+        suffix='-stable-'+self.local['id']+'-epoch-1'
         self.cache=state/('verified'+suffix+'.json')
         self.index_cache=state/('verified-index'+suffix+'.json')
         self.sequence=state/('update-sequence'+suffix)
@@ -39,7 +58,7 @@ class StableTransaction(U.Update):
         self.fixture_root=Path(fixture_root).resolve(strict=True) if fixture_root is not None else None
         self.owner=os.geteuid() if self.fixture_root is not None else 0
         self.gcroots=gcroots
-        self.hold=state/'stable-protected.json'
+        self.hold=state/('stable-protected'+suffix+'.json')
         self.root_pair=[gcroots/('ayusos'+suffix+'-'+name) for name in ('previous','candidate')]
 
     def set_trust(self,key,config_raw):
@@ -426,6 +445,7 @@ class StableTransaction(U.Update):
         if self.resolved(self.profile)!=old:
             raise ValueError('Perfil seleccionado distinto al anterior.')
         self.verify_closure(new)
+        epoch_runtime.native_channel(self,new)
         if 'sourceProof' in self.binding:
             proof=self.binding['sourceProof']
             F.closure_catalogue(Path(old),proof['catalogueBefore'],self.owner)
@@ -433,6 +453,7 @@ class StableTransaction(U.Update):
         self.protect(old,new,generation)
 
     def save(self,data,phase):
+        data['runtimeEpoch']=1  # Shared crash barrier for backup and legacy cleanup.
         data['productRelease']=self.local['id']
         super().save(data,phase)
 
@@ -440,10 +461,11 @@ class StableTransaction(U.Update):
         self.secure_state()
         if self.journal.exists():
             data=P.load(self.journal.read_bytes())
-            if (data.get('channel')!=P.CHANNEL
+            if (type(data.get('runtimeEpoch')) is not int or data['runtimeEpoch']!=1
+                    or data.get('channel')!=P.CHANNEL
                     or data.get('productRelease')!=self.local['id']):
                 raise ValueError('Diario ajeno. No se modifica.')
-            fields={'old','new','generation','before','after','sequence','channel','preparedBootId','managed','productRelease','phase'}
+            fields={'runtimeEpoch','old','new','generation','before','after','sequence','channel','preparedBootId','managed','productRelease','phase'}
             if 'sourceProof' in data:fields.add('sourceProof')
             if self.fixture_root is None and 'sourceProof' not in data:raise ValueError('Falta diario de configuración.')
             P.exact(data,fields)
@@ -540,16 +562,17 @@ def check_once(tx, key, config_raw, *, download=None, prefetch=P.verify_nixpkgs_
         tx.verify_closure(booted)
         current=F.catalogue(tx.source,Path(booted),tx.owner)
         local_state=I.state(lock['nodes']['nixpkgs']['locked'],U.sha(catalog.encode()),F.sha(F.canonical(current)))
-        index_raw,index_sig=(download or I.download)(config['url'])
+        index_seen=tx.read_index_watermark()
+        if index_seen is None:raise ValueError('Falta el índice inicial del epoch.')
+        index_raw,index_sig=(download or I.download)(config['url']+'/epochs/1')
         verified=I.verify(index_raw,index_sig,key,tx.local,state_dir=tx.state)
         index_release=verified[0]
         accepted_at=int(time.time())
         U.freshness(index_release)
-        index_seen=tx.read_index_watermark()
         index_mark=I.watermark(index_release,index_raw,index_seen,tx.local,config['minSequence'],accepted_at,applied=applied)
         # Persist only a fully authenticated index. Independent sequence,
         # not a future edge watermark ahead of the installed base.
-        U.atomic(tx.index_cache,F.canonical(index_mark))
+        tx.epoch_chain.observe(index_raw,index_sig,accepted_at,index_mark)
         chosen,status=I.choose(verified,local_state,applied,config['minEdgeSequence'])
         if chosen is None:
             if explicit_digest is not None:raise ValueError('No queda la revisión seleccionada.')
@@ -627,6 +650,7 @@ def main():
     tx=StableTransaction(Path('/etc/nixos'),state,Path('/nix/var/nix/profiles/system'),
                          Path('/run/booted-system'),Path('/proc/sys/kernel/random/boot_id'),local)
     tx.secure_dir(state)
+    authorized=False
     fd=os.open(state/'maintenance.lock',os.O_CREAT|os.O_NOFOLLOW|os.O_RDWR,0o600)
     try:
         # Legacy provision may have created a 0644 lock; it is non-secret but
@@ -636,6 +660,9 @@ def main():
             raise ValueError('Bloqueo de mantenimiento inseguro.')
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         key=etc/'stable-update-public.pem'; cfg=(etc/'stable-channel.json').read_bytes()
+        tx.set_trust(key,cfg)
+        epoch_runtime.require(tx,key,cfg,fd)
+        authorized=True
         # Product command stdout is one audited token. Child Nix/openssl output
         # goes to stderr; captured metadata queries remain captured.
         real_run=U.subprocess.run
@@ -661,6 +688,7 @@ def main():
     except BlockingIOError:
         raise SystemExit('Mantenimiento en curso.')
     except Exception:
+        if not authorized:raise
         try:tx.publish_result('error')
         except Exception:pass
         raise

@@ -142,7 +142,7 @@ def state_path(stable_id=None):
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     if not base.is_absolute():
         base = Path.home() / ".local/state"
-    return base / ("ayusos/update-notifications-stable-"+stable_id+".json" if stable_id else "ayusos/update-notifications.json")
+    return base / ("ayusos/update-notifications-stable-"+stable_id+"-epoch-1.json" if stable_id else "ayusos/update-notifications.json")
 
 
 def read_seen(path, *, stable=False) -> Seen:
@@ -549,7 +549,7 @@ def main():
     stable_id=stable_notice_id() if args.stable else None
     if args.stable and not stable_id:
         return
-    reader = (lambda: read_notice(NOTICE.parent/("update-notice-stable-"+stable_id+".json"),stable=True)) if stable_id else read_notice
+    reader = (lambda: read_notice(NOTICE.parent/("update-notice-stable-"+stable_id+"-epoch-1.json"),stable=True)) if stable_id else read_notice
     if args.watch:
         lock = acquire_lock("ayusos-update-watch.lock")
         if lock is not None:

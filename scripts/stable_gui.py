@@ -177,7 +177,7 @@ def event_for(n,reboot_ok=base.generation_pending):
     return Event(title,body,identity(n),action)
 
 def state_path(stable_id):
-    return base.state_path(stable_id).with_name("stable-gui-"+stable_id+".json")
+    return base.state_path(stable_id).with_name("stable-gui-"+stable_id+"-epoch-1.json")
 
 def read_seen(path):
     fd=None
@@ -304,7 +304,7 @@ def main():
         if args.status and base.graphical_session().active:
             show_info("El canal estable todavía no está disponible. No se realizará ninguna actualización.")
         return
-    read=valid_reader(base.NOTICE.parent/("update-notice-stable-"+ident+".json"))
+    read=valid_reader(base.NOTICE.parent/("update-notice-stable-"+ident+"-epoch-1.json"))
     lock=base.acquire_lock("ayusos-stable-watch.lock" if args.watch else "ayusos-stable-dialog.lock")
     if lock is None:return
     try:
