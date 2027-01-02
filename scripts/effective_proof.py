@@ -20,7 +20,7 @@ let
     shell = if u.shell == null then null else toString u.shell;
   };
   fs = f: { inherit (f) device fsType options neededForBoot; };
-  luks = dev: { inherit (dev) device preLVM; };
+  luks = dev: { inherit (dev) device allowDiscards; };
   printer = c.services.printing;
   avahi = c.services.avahi;
   fw = c.networking.firewall;
