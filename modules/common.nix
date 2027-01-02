@@ -23,6 +23,8 @@ in {
   programs.xwayland.enable = true;
   programs.dconf.enable = true;
   security.polkit.enable = true;
+  # The updater and factory GUI require the stock authenticated pkexec path.
+  security.polkit.enablePkexecWrapper = true;
   security.pam.services.swaylock = {};
   services.gnome.gnome-keyring.enable = true;
   networking.networkmanager.enable = lib.mkDefault true;
