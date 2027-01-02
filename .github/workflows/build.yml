@@ -1,4 +1,4 @@
-name: Publish exact signed AyusOS NixOS 1.0 stable GitHub downloads
+name: Verify existing signed draft and publish AyusOS NixOS 1.0 stable
 on:
   push:
     branches: [ci/publish-first-stable-6f2a192-signed]
@@ -32,9 +32,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$GITHUB_REPOSITORY" = julioayusoalende-hue/AyusOS-NixOS
-          test "$(git -C publisher rev-parse HEAD^)" = "$SOURCE_SHA"
+          test "$(git -C publisher rev-parse HEAD^)" = de92bd8915dd5e5fa4af3abcbed9946f0dc1f713
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          if git -C publisher diff --name-only HEAD^ HEAD | grep -Ev '^ci/stable-release/|^\.github/workflows/build\.yml$'; then exit 1; fi
+          test "$(git -C publisher diff --name-only HEAD^ HEAD)" = .github/workflows/build.yml
           test "$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1)" -ge 12000000000
           python3 publisher/ci/stable-release/verify.py source source publisher/ci/stable-release/public "$RUNNER_TEMP/source-assets"
           PYTHONPATH="$PWD/source/scripts" python3 -B - <<'PY'
@@ -52,37 +52,19 @@ jobs:
               assert index['base']==index['head']=={'managedSha256':'37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570','nixpkgsSha256':'25d60eaeee4477aeeb5e7f6832d67ef32dd44598722113f0b74954b0bff5055e','sourceSha256':'1d2d69720ab5d76101be9349702b65beda99fea029789ca5a3d73e7e4c145461'}
           print('ORIGINAL_PRODUCTION_PUBLIC_CHANNEL_VERIFIED_EXACT_PARSER')
           PY
-      - name: Create exact tag and draft; never overwrite existing release
+      - name: Verify existing draft by ID and publish without reupload
         run: |
           set -Eeuo pipefail
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo TAG_ALREADY_EXISTS; exit 1; fi
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo RELEASE_ALREADY_EXISTS; exit 1; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" > "$RUNNER_TEMP/tag.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > "$RUNNER_TEMP/tag.json"
           jq -e --arg sha "$SOURCE_SHA" '.object.type=="commit" and .object.sha==$sha' "$RUNNER_TEMP/tag.json"
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "AyusOS NixOS 1.0 estable · KDE Plasma y Xfce" --notes-file publisher/ci/stable-release/NOTES.md
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/source-assets/"*
-      - name: Verify entire stage archives and upload exact signed parts
-        run: |
-          set -Eeuo pipefail
-          for desktop in kde xfce; do
-            case "$desktop" in
-              kde) id=18452394146; bytes=5353464682; sha=078989fac6bde0a98b20f4f67f92f58bea82b59498ea264bb26361414ea3de2c;;
-              xfce) id=18453270916; bytes=4538420111; sha=14044844cb61c5ed73d0987e68aa0ec6ef1bb48b7d651003fbad6ad9960c38e9;;
-            esac
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$RUNNER_TEMP/artifact.json"
-            jq -e --arg de "$desktop" --arg digest "sha256:$sha" --argjson n "$bytes" '.name==("stable-6f2a192-"+$de+"-verified-parts") and .digest==$digest and .size_in_bytes==$n and .workflow_run.id==53265800225 and .workflow_run.head_sha=="493f5a9017a0d468a219cae904a28c618c91d03c" and .expired==false' "$RUNNER_TEMP/artifact.json"
-            curl --fail --location --retry 3 --silent --show-error --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$RUNNER_TEMP/parts.zip"
-            python3 publisher/ci/stable-release/verify.py parts "$desktop" "$RUNNER_TEMP/parts.zip" publisher/ci/stable-release/public source/config/stable-public.pem "$RUNNER_TEMP/parts"
-            rm -- "$RUNNER_TEMP/parts.zip"
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/parts/"*
-            rm -r -- "$RUNNER_TEMP/parts"
-          done
-      - name: Verify exact draft assets before making stable public
-        run: |
-          set -Eeuo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/draft.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          jq -e --arg tag "$TAG" '[.[][]|select(.tag_name==$tag)] | length==1' "$RUNNER_TEMP/releases.json"
+          rid=$(jq -er --arg tag "$TAG" '.[][]|select(.tag_name==$tag)|select(.draft==true and .prerelease==false)|.id' "$RUNNER_TEMP/releases.json")
+          [[ "$rid" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > "$RUNNER_TEMP/draft.json"
           python3 publisher/ci/stable-release/verify.py release publisher/ci/stable-release/public source/config/stable-public.pem "$RUNNER_TEMP/draft.json" true
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$rid" -F draft=false -f make_latest=true > "$RUNNER_TEMP/publish.json"
+          jq -e --arg tag "$TAG" --argjson rid "$rid" '.id==$rid and .tag_name==$tag and .draft==false and .prerelease==false' "$RUNNER_TEMP/publish.json"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/final.json"
           python3 publisher/ci/stable-release/verify.py release publisher/ci/stable-release/public source/config/stable-public.pem "$RUNNER_TEMP/final.json" false
           echo STABLE_GITHUB_RELEASE_PUBLISHED_AND_ALL_ASSET_DIGESTS_VERIFIED
