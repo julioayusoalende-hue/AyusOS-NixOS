@@ -1,5 +1,5 @@
 """Read-only diagnostics for a disposable guest. Never authorizes input."""
-import os,pwd,re,subprocess,sys
+import json,os,pwd,re,subprocess,sys
 from pathlib import Path as P
 
 def peers(helper):
@@ -23,6 +23,15 @@ def classify(ids,agent,request):
 def session(p,sid):
     m=re.search(r'/session-([a-zA-Z0-9_]+)\.scope(?:/|$)',(p/'cgroup').read_text(),re.M)
     return ('DISPLAY' if m[1]==sid else 'OTHER') if m else 'NO_SCOPE'
+
+def request_exact(args, target, mode, notice):
+    if not str(target).startswith('/nix/store/') or args[1:2]!=[os.fsencode(target)]:return False
+    if mode=='apply':
+        digest=notice.get('manifestSha256','')
+        return (notice.get('status')=='available' and notice.get('manualAllowed') is True
+                and bool(re.fullmatch('[a-f0-9]{64}',digest))
+                and args[2:]==[b'--apply',digest.encode()])
+    return mode=='confirm' and notice.get('status')=='confirm-needed' and args[2:]==[b'--confirm-booted']
 
 def inspect():
     if os.getuid()!=0 or (P('/etc/ayusos/live')).exists():raise SystemExit('ROUTE_NOT_INSTALLED')
@@ -51,6 +60,15 @@ def inspect():
     if len(requests)!=1:return
     req=requests[0];stat=(req/'stat').read_text().rsplit(')',1)[1].split()
     parent=P('/proc')/stat[1]
+    if len(sys.argv)!=3:raise SystemExit('ROUTE_MODE_REQUIRED')
+    mode,notice_path=sys.argv[1:]
+    argv=(parent/'cmdline').read_bytes().split(b'\0')
+    actual=(parent.stat().st_uid==uid and req.stat().st_uid==0 and b'--status' in argv and
+            any(b'ayusos-stable-gui-source' in a for a in argv) and
+            request_exact((req/'cmdline').read_bytes().rstrip(b'\0').split(b'\0'),
+                          P('/run/current-system/sw/bin/ayusos-stable-update').resolve(),
+                          mode,json.loads(P(notice_path).read_text())))
+    print('AUTH_REQUEST_EXACT',bool(actual),flush=True)
     if len(helpers)==1 and len(agents)==1:
         print('AUTH_PEER',classify(peers(helpers[0]),int(agents[0].name),int(req.name)),flush=True)
     has_tty=False

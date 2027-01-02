@@ -3,16 +3,16 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-6f2a192-session-keymap-auth-v32]
+    branches: [ci/first-stable-6f2a192-localized-auth-v33]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-6f2a192-session-keymap-auth-v32
+  group: first-stable-6f2a192-localized-auth-v33
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-session-keymap-auth-v32' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-localized-auth-v33' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -80,7 +80,7 @@ jobs:
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = 0a215b3753614fa9f3f3d879477397544875bda9
+          test "$(git -C harness rev-parse HEAD^)" = d52b437c1578f11590b29b00d150811c7959fde6
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"

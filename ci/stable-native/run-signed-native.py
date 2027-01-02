@@ -147,6 +147,7 @@ launcher=$(readlink -f /run/current-system/sw/bin/ayusos-stable-update-gui)
 case "$entry" in /nix/store/*/share/applications/ayusos-stable-update-status.desktop) ;; *) exit 2;; esac
 case "$launcher" in /nix/store/*/bin/ayusos-stable-update-gui) ;; *) exit 2;; esac
 test -x "$launcher"
+test -x /run/current-system/sw/bin/env
 grep -Fxq "Exec=$launcher --status" "$entry"
 grep -Fxq 'Name=AyusOS · Actualizaciones' "$entry"
 ''')
@@ -156,7 +157,10 @@ grep -Fxq 'Name=AyusOS · Actualizaciones' "$entry"
         # Save only this harmless command, before any authentication prompt.
         lab.gui()
         lab.key('alt-f2');time.sleep(2)
-        lab.type_text('/run/current-system/sw/bin/ayusos-stable-update-gui --status',layout='us')
+        # XFCE's app finder interprets a leading absolute path WITH arguments
+        # as a single file URI (observed V32 error). Use a command name first.
+        status_cmd=('env ' if lab.desktop=='xfce' else '')+'/run/current-system/sw/bin/ayusos-stable-update-gui --status'
+        lab.type_text(status_cmd,layout='us')
         time.sleep(2)
         launch_text=lab.fulltext()
         launch_match='/run/current-system/sw/bin/ayusos-stable-update-gui--status' in re.sub(r'\s+','',launch_text)
@@ -269,12 +273,13 @@ fi""")
         # Establish actual route before input. A terminal agent, missing peer
         # or inactive display is a hard stop, not an authentication success.
         route=Path(__file__).with_name('auth-route.py').read_text()
+        route_mode={'^preparar actualizacion$':'apply','^confirmar arranque$':'confirm'}[label]
         def route_observation():
-            return cmd(RUNNER+' "$p" -I -B - <<\'ROUTE\'\n'+route+'\nROUTE',timeout=20,check=False)
+            return cmd(RUNNER+' "$p" -I -B - '+route_mode+' '+N+' <<\'ROUTE\'\n'+route+'\nROUTE',timeout=20,check=False)
         def desktop_peer(report):
             lines=report.splitlines()
             return ('AUTH_COUNTS 1 1 1' in lines and
-                    'AUTH_PEER DESKTOP_AGENT' in lines and
+                    'AUTH_PEER DESKTOP_AGENT' in lines and 'AUTH_REQUEST_EXACT True' in lines and
                     any(x.startswith('AUTH_SESSION active=True vt_match=True ') for x in lines) and
                     not any(x.startswith('AUTH_OBSERVATION_FAILED') for x in lines))
         deadline=time.monotonic()+35
@@ -293,11 +298,12 @@ fi""")
 """.replace('MODE NOTICE',mode+' '+N)+guard+'\nPYFOCUS',timeout=15,check=False)
                 raise
         # KDE: require both the real desktop agent route and visible prompt.
-        lab.wait_text(r'contrasena|password|autenticar|authenticate',timeout=60,tag='lab-real-polkit')
+        lab.wait_text(r'se necesita autenticacion|authentication required|contrasena|password',timeout=60,tag='lab-real-polkit')
+        lab.wait_text(r'authentication is needed to run|se necesita autenticacion para ejecutar',timeout=30)
         if not desktop_peer(route_observation()):
             raise RuntimeError('Graphical authentication route changed; no input')
         if auth_cancel:
-            lab.click_text(r'^cancelar$|^cancel$',timeout=30,tag='actual-polkit-cancel')
+            lab.click_text(r'\bcancelar$|\bcancel$',timeout=30,region=(.15,.1,.85,.85),tag='actual-polkit-cancel')
             close_info();return
         lab.type_text(PASSWORD);lab.key('ret')
     def close_info():
