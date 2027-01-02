@@ -148,7 +148,16 @@ def status_desktop_launch(text):
     if test -x "$store/bin/gio" && as_user test -x "$store/bin/gio"; then gio_entry="$store/bin/gio"; break; fi
   done < <(nix-store -qR /run/current-system)
   test -n "$gio_entry"
-  as_user "$gio_entry" launch "$entry"
+  # The root probe exports LC_ALL=C. Zenity parses UTF-8 option values
+  # through GLib's locale converter before creating its window.
+  as_user "$python" -I -B -c 'import locale,os
+print("NATIVE_STATUS_INHERITED_LC_ALL_C",os.environ.get("LC_ALL")=="C")'
+  as_user env LC_ALL=es_ES.UTF-8 "$python" -I -B -c 'import locale
+locale.setlocale(locale.LC_ALL,"")
+charset=locale.nl_langinfo(locale.CODESET)
+if charset!="UTF-8":raise SystemExit("Status launcher needs UTF-8")
+print("NATIVE_STATUS_LAUNCH_CHARSET",charset)'
+  as_user env LC_ALL=es_ES.UTF-8 "$gio_entry" launch "$entry"
   echo NATIVE_STATUS_EXACT_DESKTOP_ENTRY_LAUNCHED_AS_ACTIVE_USER
   ;;
 """
