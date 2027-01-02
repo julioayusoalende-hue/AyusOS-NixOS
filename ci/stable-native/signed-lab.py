@@ -172,7 +172,7 @@ def locked_metadata(P, value):
     P.locked(candidate)
     return candidate
 
-def create_feed(allow_next=True):
+def create_feed(allow_next=True,consent=False):
     P,I,F,U=product();assert facts()['booted']==facts()['profile']
     assert sha(Path('/etc/ayusos/stable-update-public.pem').read_bytes())==sha((R/'public.pem').read_bytes())
     pin,cat,managed,base=state(P,I,F);now=int(time.time())
@@ -208,7 +208,7 @@ def create_feed(allow_next=True):
         except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
             print('NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE',flush=True)
     else:
-        print('NATIVE_PIN_ONLY_NOT_IN_LAN_SCOPE',flush=True)
+        print('NATIVE_PIN_ONLY_NOT_IN_GUI_CONSENT_SCOPE' if consent else 'NATIVE_PIN_ONLY_NOT_IN_LAN_SCOPE',flush=True)
     changes=[('config/kwinrc',b'AnimationDuration=100',b'AnimationDuration=120',[],pin)]
     if next_pin is not None:changes.append((None,None,None,[],next_pin))
     changes.append(('config/dolphinrc',b'FilterBar=false',b'FilterBar=true',['tree'],next_pin or pin))
@@ -301,6 +301,7 @@ def main():
     if phase=='prepare':prepare()
     elif phase=='create-feed':create_feed()
     elif phase=='create-feed-lan':create_feed(allow_next=False)
+    elif phase=='create-feed-consent':create_feed(allow_next=False,consent=True)
     elif phase in ('serve','serve-truncated','serve-untrusted'):server(phase)
     elif phase=='first-edge-digest':product();print(sha(base64.b64decode(read(R/'valid.json')['edges'][0]['manifest'],validate=True)))
     elif phase in ('initial','expired','valid'):product();publish_saved(phase)

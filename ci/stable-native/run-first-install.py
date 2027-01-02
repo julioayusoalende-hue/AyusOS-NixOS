@@ -15,7 +15,7 @@ def main():
         p.add_argument('--'+name,required=True)
     p.add_argument('--signed-sublab',action='store_true')
     p.add_argument('--full-gate',action='store_true')
-    p.add_argument('--diagnostic-scope',choices=('full','signed-core','signed-backend','gui','lan'),default='full')
+    p.add_argument('--diagnostic-scope',choices=('full','signed-core','signed-backend','gui-consent','gui','lan'),default='full')
     a=p.parse_args()
     if a.profile not in ('kde','xfce') or a.lane!='first-stable':raise ValueError('baseline first stable only')
     if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise ValueError('disposable hosted runner only')
@@ -165,7 +165,7 @@ def main():
                         lab.wait_text(r'correo|cuenta|configura',timeout=120,tag='native-thunderbird-es')
                         qa.app('thunderbird-check','RC3_THUNDERBIRD_LANGPACK_ACTIVE_PASS');qa.cleanup_app()
                     observe('thunderbird_native',thunderbird)
-                if a.diagnostic_scope in ('signed-core','signed-backend'):
+                if a.diagnostic_scope in ('signed-core','signed-backend','gui-consent'):
                     # Actual account service change in the disposable account,
                     # independent of GUI gallery which is mandatory in GUI lane.
                     def core_avatar():
@@ -198,7 +198,7 @@ def main():
                 import importlib.util
                 spec=importlib.util.spec_from_file_location('signed_sublab',h/'run-signed-native.py')
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-                if a.diagnostic_scope in ('signed-core','signed-backend','gui','lan'):
+                if a.diagnostic_scope in ('signed-core','signed-backend','gui-consent','gui','lan'):
                     # V9 both hosted runners were terminated ~90s following
                     # the TAP/namespace boot. Signed localhost uses ordinary
                     # QEMU NAT only, no host network mutation or simulator.

@@ -127,6 +127,33 @@ def hp_ui(text):
     return one(text,"self.lab.wait_text(r'hp device manager|hp device|no installed|no hp devices|setup device|gestor de dispositivos|dispositivos hp',tag='hp-native-window',timeout=100)",
       "self.lab.wait_text(r'no installed hp devices|no hp devices (found|installed)|no se (han )?encontrado dispositivos hp|no hay dispositivos hp|(?s:hp device manager.*setup device|setup device.*hp device manager|gestor de dispositivos hp.*configurar dispositivo|configurar dispositivo.*gestor de dispositivos hp)',tag='hp-native-window',timeout=100)")
 
+def status_desktop_launch(text):
+    phase=r"""stable-status-launch)
+  entry=$(readlink -f /run/current-system/sw/share/applications/ayusos-stable-update-status.desktop)
+  launcher=$(readlink -f /run/current-system/sw/bin/ayusos-stable-update-gui)
+  case "$entry" in /nix/store/*/share/applications/ayusos-stable-update-status.desktop) ;; *) exit 2;; esac
+  case "$launcher" in /nix/store/*/bin/ayusos-stable-update-gui) ;; *) exit 2;; esac
+  test -f "$entry"; test -x "$launcher"
+  grep -Fxq "Exec=$launcher --status" "$entry"
+  grep -Fxq 'Name=AyusOS · Actualizaciones' "$entry"
+  sid=$(loginctl show-user "$uid" -p Display --value)
+  test -n "$sid"
+  test "$(loginctl show-session "$sid" -p User --value)" = "$uid"
+  test "$(loginctl show-session "$sid" -p Active --value)" = yes
+  test "$(loginctl show-session "$sid" -p Remote --value)" = no
+  case "$(loginctl show-session "$sid" -p Type --value)" in x11|wayland) ;; *) exit 2;; esac
+  gio_entry=""
+  while read -r store; do
+    case "$store" in /nix/store/*-glib-[0-9]*-bin|/nix/store/*-glib-[0-9]*) ;; *) continue;; esac
+    if test -x "$store/bin/gio" && as_user test -x "$store/bin/gio"; then gio_entry="$store/bin/gio"; break; fi
+  done < <(nix-store -qR /run/current-system)
+  test -n "$gio_entry"
+  as_user "$gio_entry" launch "$entry"
+  echo NATIVE_STATUS_EXACT_DESKTOP_ENTRY_LAUNCHED_AS_ACTIVE_USER
+  ;;
+"""
+    return one(text,'case "$phase" in\n','case "$phase" in\n'+phase)
+
 def user_home_cwd(text, display=False):
     # runuser without a login shell inherits root's CWD (/root). Even
     # absolute input files may fail when wrapped GUI tools call cd "$PWD".
@@ -155,7 +182,7 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
             if name.endswith('rc3_apps.sh'):
                 raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
                 raw=user_home_cwd(raw.decode()).encode()
-            else:raw=user_home_cwd(hp_target(raw.decode()),display=True).encode()
+            else:raw=user_home_cwd(status_desktop_launch(hp_target(raw.decode())),display=True).encode()
         # Don't run old guest-validate.sh (RC4's absent channel requirement).
         out.write_bytes(raw)
 if __name__=='__main__':main(*sys.argv[1:])

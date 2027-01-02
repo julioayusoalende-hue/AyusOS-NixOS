@@ -14,6 +14,7 @@ case "${1:-}" in
  --full-first-stable) extra=(--signed-sublab --full-gate); shift;;
  --signed-core) extra=(--signed-sublab --diagnostic-scope signed-core); shift;;
  --signed-backend) extra=(--signed-sublab --diagnostic-scope signed-backend); shift;;
+ --gui-consent) extra=(--signed-sublab --diagnostic-scope gui-consent); shift;;
  --gui-native) extra=(--signed-sublab --diagnostic-scope gui); shift;;
  --lan-native) extra=(--signed-sublab --diagnostic-scope lan); shift;;
  --source) extra=(--signed-sublab --full-gate);;

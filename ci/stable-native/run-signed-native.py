@@ -19,7 +19,7 @@ def exact_managed_state(observed,states,source_seq,boot_seq,selected_seq,paths_s
     assert observed['selectedCatalogueSha256']==states[selected_seq]['sourceSha256'],('selected catalogue mismatch',selected_seq)
 
 def native(lab,ui,out,qa=None,network=None,scope='full'):
-    if scope not in ('full','signed-core','signed-backend','gui','lan'):raise ValueError('invalid native scope')
+    if scope not in ('full','signed-core','signed-backend','gui-consent','gui','lan'):raise ValueError('invalid native scope')
     out=Path(out);out.mkdir(exist_ok=False);stage={};observations=[]
     def save(): (out/'signed-sublab.json').write_text(json.dumps(dict(status='SYNTHETIC_LAB_NOT_RELEASE',scope=scope,gates=stage,observations=observations),indent=2)+'\n')
     save()
@@ -136,30 +136,11 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
             time.sleep(4)
         raise TimeoutError('No actual native status '+expect)
     def status_menu_click(label,tag):
-        # Actual V15 Xfce failure screenshot showed slash in EVERY
-        # hyphen slot (including --status): ES physical keys on US GUI.
-        # Verify exact rendered command BEFORE Enter; if necessary retry
-        # once with alternate physical layout, never change the guest's
-        # own settings and never execute a malformed command.
+        # Real installed menu desktop entry; launch through actual
+        # active synthetic graphical user, not through a root updater.
+        if qa is None:raise RuntimeError('actual native graphical QA required')
+        qa.target('stable-status-launch','NATIVE_STATUS_EXACT_DESKTOP_ENTRY_LAUNCHED_AS_ACTIVE_USER')
         lab.gui()
-        lab.key('alt-f2');time.sleep(1)
-        command='ayusos-stable-update-gui --status'
-        pattern=r'^ayusos\s*-\s*stable\s*-\s*update\s*-\s*gui\s+-\s*-\s*status$'
-        layouts=('us','es') if lab.desktop=='xfce' else ('es','us')
-        for layout in layouts:
-            lab.key('ctrl-a')
-            lab.type_text(command,layout=layout)
-            time.sleep(1)
-            screen=lab.screen()
-            region=(.15,.02,.95,.73)
-            if lab.find_text(pattern,screen,region):
-                lab.screen('actual-status-command-verified')
-                print('NATIVE_ACTUAL_VISIBLE_STATUS_COMMAND',layout,flush=True)
-                lab.key('ret');time.sleep(2)
-                break
-        else:
-            lab.fulltext('actual-status-command-unverified')
-            raise RuntimeError('Exact status launcher text not visible; no command executed')
         expected={'^preparar actualizacion$':'Preparar actualización',
                   '^confirmar arranque$':'Confirmar arranque',
                   '^comprobar ahora$':'Comprobar ahora'}[label]
@@ -190,10 +171,13 @@ PYMENU'''
         else:
             lab.fulltext('actual-status-menu-not-open')
             raise RuntimeError('Actual status list process absent or ambiguous')
-        # Centered 500x360 list is distinct from corner notifications.
-        # Existing region OCR retries at 3x scale.
-        lab.click_text(label,timeout=45,region=(.20,.20,.80,.85),tag=tag)
-        lab.key('ret')
+        # Actual V17 XFCE list expands to x0..999, y0..360.
+        # Require visible exact application heading and real row; do not
+        # assume dialog centering or click its default action.
+        region=(0,0,.85,.85)
+        lab.wait_text(r'ayusos\s*[·.\-]?\s*actualizaciones',timeout=40,region=region,tag='actual-status-menu-title')
+        lab.click_text(label,timeout=45,region=region,tag=tag)
+        lab.click_text(r'^aceptar$|^ok$',timeout=35,region=region,tag='actual-status-menu-accept')
     def consent_cancel():
         lab.click_text(r'^mas tarde$|^later$',timeout=35,region=(.20,.20,.80,.85),tag='actual-consent-cancel')
     def gui_action(label,confirm=True,auth_cancel=False):
@@ -222,7 +206,7 @@ PYMENU'''
         # A newly added unrooted store file detects an unintended real GC.
         cmd('echo synthetic-gc-guard > /tmp/ayusos-unrooted; p=$(nix-store --add /tmp/ayusos-unrooted); test -e "$p"; systemctl start ayusos-cleanup.service; test -e "$p"; test -s /var/lib/ayusos/stable-protected.json; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate',timeout=500)
     boot();preserve_desktop()
-    if scope in ('signed-core','signed-backend'):
+    if scope in ('signed-core','signed-backend','gui-consent'):
         if network is not None or getattr(lab,'native_network_tap',False):raise ValueError('signed core must remain localhost-only')
         # Separate mandatory future LAN proof. No claims of printer queue
         # persistence, discovery, authenticated SMB or link-scoped firewall
@@ -256,10 +240,12 @@ PYMENU'''
     prepared_fixture=phase('prepare','SYNTHETIC_DISTINCT_TRUST_GENERATION_PREPARED_NO_REBOOT',timeout=4000)
     assert 'NATIVE_SYNTHETIC_IDENTITY_EXACT_NIX_EVAL_PASS' in prepared_fixture
     reboot()
-    created=phase('create-feed-lan' if scope=='lan' else 'create-feed','SYNTHETIC_EXPIRED_EDGES_FRESH_SIGNED_INDEX_CREATED',timeout=1500)
+    gui_only=scope=='gui-consent'
+    created=phase('create-feed-consent' if gui_only else 'create-feed-lan' if scope=='lan' else 'create-feed','SYNTHETIC_EXPIRED_EDGES_FRESH_SIGNED_INDEX_CREATED',timeout=1500)
     pin_available='NATIVE_EXACT_OFFICIAL_TEST_PIN_VERIFIED' in created
     if not pin_available:
-        if scope=='lan':assert 'NATIVE_PIN_ONLY_NOT_IN_LAN_SCOPE' in created
+        if gui_only:assert 'NATIVE_PIN_ONLY_NOT_IN_GUI_CONSENT_SCOPE' in created
+        elif scope=='lan':assert 'NATIVE_PIN_ONLY_NOT_IN_LAN_SCOPE' in created
         else:
             assert 'NATIVE_PIN_ONLY_PENDING_OFFICIAL_METADATA_OR_PREFETCH_UNAVAILABLE' in created
             stage['actual_pin_only_official_next_generation']='pending-metadata-unavailable';save()
@@ -294,65 +280,66 @@ PYMENU'''
         stage['actual_final_secondary_disk_unchanged']='actual';save()
         print('NATIVE_GUEST_LAN_SAME_SIGNED_GENERATION_QUEUE_PROOF_NOT_RELEASE')
         return
-    cmd('test "$(nix eval --raw --no-write-lock-file path:/etc/nixos#nixosConfigurations.ayusos.config.system.stateVersion)" = 26.11',timeout=600)
-    phase('legacy-refusal','NATIVE_EXPLICIT_RC4_NOT_A_SUPPORTED_STABLE_MIGRATION')
-    stage['explicit_no_rc4_automatic_migration']='actual';save()
-    cmd('flock /var/lib/ayusos/maintenance.lock -c "if ayusos-stable-update --check-only; then exit 1; fi"')
-    unchanged(baseline,fact());stage['actual_maintenance_lock_refuses_check']='actual';save()
-    for bad in ('expired','tamper'):
-        phase(bad);check_only('error',ok=False);unchanged(baseline,fact())
-    if scope=='signed-backend':stage['actual_signature_expiry_tamper_no_mutation']='actual';save()
-    phase('valid')
-    # Genuine transport negative checks with exact valid signed data:
-    # refused connection, untrusted peer certificate, truncated HTTP body.
-    cmd('systemctl stop ayusos-synthetic-https.service');check_only('error',ok=False);unchanged(baseline,fact())
-    for bad_transport in ('serve-untrusted','serve-truncated'):
-        serve(bad_transport);check_only('error',ok=False);unchanged(baseline,fact())
-        cmd('systemctl stop ayusos-synthetic-https.service')
-    serve();n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
-    phase('initial');check_only('error',ok=False);unchanged(baseline,fact())
-    phase('valid');n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
-    stage['actual_signed_index_replay_refused']='actual';save()
-    stage['actual_transport_refused_untrusted_tls_truncated_no_mutation']='actual';save()
-    digest=n['manifestSha256'];assert re.fullmatch(r'[0-9a-f]{64}',digest)
-    text=cmd(f'bash {TOOLS_MOUNT}/power-test.sh {lab.desktop} {digest}',timeout=600)
-    assert 'NATIVE_ACTUAL_UNAVAILABLE_POWER_DETECTION_REFUSED_APPLY' in text
-    assert notice()['status']=='available' and notice()['reason']=='power' and notice()['manualAllowed'] is False
-    unchanged(baseline,fact())
-    stage['actual_unavailable_power_detector_no_mutation']='actual'
-    if 'NATIVE_ACTUAL_VIRTUAL_BATTERY_DISCHARGING_REFUSED_APPLY' in text:
-        stage['actual_virtual_battery_discharging']='actual'
-    else:
-        assert 'NATIVE_VIRTUAL_BATTERY_MODULE_UNAVAILABLE_PENDING' in text
-        stage['actual_virtual_battery_discharging']='pending-kernel-module'
-        # Desktop kernels may not ship test_power. Fallback is real Linux
-        # ACPI battery on the SAME installed guest, not a mocked predicate.
-        table=out/'native-battery.aml'
-        compile_result=subprocess.run(['iasl','-ve','-p',str(table.with_suffix('')),str(Path(__file__).with_name('native-battery.asl'))],capture_output=True,text=True,timeout=60)
-        if compile_result.returncode==0 and table.is_file():
-            lab.native_battery_table=table
-            reboot();serve()
-            actual=fact()
-            assert all(actual[k]==baseline[k] for k in baseline if k!='bootId') and actual['bootId']!=baseline['bootId']
-            text2=cmd(f'bash {TOOLS_MOUNT}/power-test.sh {lab.desktop} {digest} acpi',timeout=400,check=False)
-            text+=text2
-            if lab.last_guest_rc==0:
-                assert 'NATIVE_ACTUAL_ACPI_VIRTUAL_BATTERY_DISCHARGING_REFUSED_APPLY' in text2
-                n=notice();assert n['status']=='available' and n['reason']=='power' and n['manualAllowed'] is False
-                unchanged(actual,fact())
-                stage['actual_virtual_battery_discharging']='actual'
-            else:
-                assert lab.last_guest_rc==4 and 'NATIVE_ACPI_BATTERY_NOT_DETECTED_PENDING' in text2
-                stage['actual_virtual_battery_discharging']='pending-actual-acpi-not-detected'
-            lab.native_battery_table=None
-            reboot();serve()
-            normal=fact()
-            assert all(normal[k]==baseline[k] for k in baseline if k!='bootId') and normal['bootId']!=actual['bootId']
-            cmd('systemd-ac-power')
-            baseline=normal
+    if not gui_only:
+        cmd('test "$(nix eval --raw --no-write-lock-file path:/etc/nixos#nixosConfigurations.ayusos.config.system.stateVersion)" = 26.11',timeout=600)
+        phase('legacy-refusal','NATIVE_EXPLICIT_RC4_NOT_A_SUPPORTED_STABLE_MIGRATION')
+        stage['explicit_no_rc4_automatic_migration']='actual';save()
+        cmd('flock /var/lib/ayusos/maintenance.lock -c "if ayusos-stable-update --check-only; then exit 1; fi"')
+        unchanged(baseline,fact());stage['actual_maintenance_lock_refuses_check']='actual';save()
+        for bad in ('expired','tamper'):
+            phase(bad);check_only('error',ok=False);unchanged(baseline,fact())
+        if scope=='signed-backend':stage['actual_signature_expiry_tamper_no_mutation']='actual';save()
+        phase('valid')
+        # Genuine transport negative checks with exact valid signed data:
+        # refused connection, untrusted peer certificate, truncated HTTP body.
+        cmd('systemctl stop ayusos-synthetic-https.service');check_only('error',ok=False);unchanged(baseline,fact())
+        for bad_transport in ('serve-untrusted','serve-truncated'):
+            serve(bad_transport);check_only('error',ok=False);unchanged(baseline,fact())
+            cmd('systemctl stop ayusos-synthetic-https.service')
+        serve();n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
+        phase('initial');check_only('error',ok=False);unchanged(baseline,fact())
+        phase('valid');n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
+        stage['actual_signed_index_replay_refused']='actual';save()
+        stage['actual_transport_refused_untrusted_tls_truncated_no_mutation']='actual';save()
+        digest=n['manifestSha256'];assert re.fullmatch(r'[0-9a-f]{64}',digest)
+        text=cmd(f'bash {TOOLS_MOUNT}/power-test.sh {lab.desktop} {digest}',timeout=600)
+        assert 'NATIVE_ACTUAL_UNAVAILABLE_POWER_DETECTION_REFUSED_APPLY' in text
+        assert notice()['status']=='available' and notice()['reason']=='power' and notice()['manualAllowed'] is False
+        unchanged(baseline,fact())
+        stage['actual_unavailable_power_detector_no_mutation']='actual'
+        if 'NATIVE_ACTUAL_VIRTUAL_BATTERY_DISCHARGING_REFUSED_APPLY' in text:
+            stage['actual_virtual_battery_discharging']='actual'
         else:
-            stage['actual_virtual_battery_discharging']='pending-acpi-fixture-compile'
-    (out/'native-power.txt').write_text(text);save()
+            assert 'NATIVE_VIRTUAL_BATTERY_MODULE_UNAVAILABLE_PENDING' in text
+            stage['actual_virtual_battery_discharging']='pending-kernel-module'
+            # Desktop kernels may not ship test_power. Fallback is real Linux
+            # ACPI battery on the SAME installed guest, not a mocked predicate.
+            table=out/'native-battery.aml'
+            compile_result=subprocess.run(['iasl','-ve','-p',str(table.with_suffix('')),str(Path(__file__).with_name('native-battery.asl'))],capture_output=True,text=True,timeout=60)
+            if compile_result.returncode==0 and table.is_file():
+                lab.native_battery_table=table
+                reboot();serve()
+                actual=fact()
+                assert all(actual[k]==baseline[k] for k in baseline if k!='bootId') and actual['bootId']!=baseline['bootId']
+                text2=cmd(f'bash {TOOLS_MOUNT}/power-test.sh {lab.desktop} {digest} acpi',timeout=400,check=False)
+                text+=text2
+                if lab.last_guest_rc==0:
+                    assert 'NATIVE_ACTUAL_ACPI_VIRTUAL_BATTERY_DISCHARGING_REFUSED_APPLY' in text2
+                    n=notice();assert n['status']=='available' and n['reason']=='power' and n['manualAllowed'] is False
+                    unchanged(actual,fact())
+                    stage['actual_virtual_battery_discharging']='actual'
+                else:
+                    assert lab.last_guest_rc==4 and 'NATIVE_ACPI_BATTERY_NOT_DETECTED_PENDING' in text2
+                    stage['actual_virtual_battery_discharging']='pending-actual-acpi-not-detected'
+                lab.native_battery_table=None
+                reboot();serve()
+                normal=fact()
+                assert all(normal[k]==baseline[k] for k in baseline if k!='bootId') and normal['bootId']!=actual['bootId']
+                cmd('systemd-ac-power')
+                baseline=normal
+            else:
+                stage['actual_virtual_battery_discharging']='pending-acpi-fixture-compile'
+        (out/'native-power.txt').write_text(text);save()
     backend=scope=='signed-backend'
     if backend:
         # Separate backend lab explicitly does NOT prove notification, GUI
@@ -364,20 +351,22 @@ PYMENU'''
         wait_state('prepared-for-boot')
     else:
         # Let real watcher observe power-denied status before restoring availability.
-        time.sleep(40)
+        if not gui_only:time.sleep(40)
         # Real stable watcher emits one availability notification; capture on
         # actual session bus, never forge Notification ActionInvoked.
         cmd("""u=$(id -u rc3test); systemd-run --quiet --collect --unit=ayusos-native-observe --uid=rc3test --setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus --property=StandardOutput=file:/tmp/ayusos-native-notify.log $(command -v dbus-monitor) --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" """)
 
+        if gui_only:phase('valid')
         n=check_only('available');assert n['sequence']==1 and n['manualAllowed'] is True
         time.sleep(35)
         screen=lab.screen('native-update-availability-notification')
         # Actual V13 Xfce screenshot shows notification at x842..1264,
         # button x957..1100/y121..149, 1280x800. Scoped OCR, then real click.
         hits=[]
-        for region in ((.65,0,1,.28),(.65,.62,1,.99)):
-            if lab.find_text(r'actualizacion disponible|update available',screen,region):
-                hits.extend(lab.find_text(r'^preparar actualizacion$',screen,region))
+        # KDE notification can be mid-right (V17 x912..1244,y403..539).
+        region=(.65,0,1,.95)
+        if lab.find_text(r'actualizacion disponible|update available',screen,region) and lab.find_text(r'validada disponible|validated update',screen,region):
+            hits.extend(lab.find_text(r'^preparar actualizacion$',screen,region))
         # Xfce-only fallback: the exact V13 screenshot visibly contains the
         # full button label, but sparse OCR omitted its initial P. Require the
         # same geometry and independent title/body anchors in the actual frame.
@@ -404,7 +393,7 @@ PYMENU'''
         unchanged(baseline,fact());stage['actual_manual_check_menu']='actual';save()
         time.sleep(40)
         cmd("""test $(grep -c 'string "Preparar actualización"' /tmp/ayusos-native-notify.log) -eq 1""")
-        stage['signature_expiry_tamper_notification_dedup']='actual';save()
+        stage['actual_gui_notification_dedup' if gui_only else 'signature_expiry_tamper_notification_dedup']='actual';save()
         gui_action(r'^preparar actualizacion$',False);time.sleep(3);unchanged(baseline,fact())
         stage['real_gui_cancel_no_mutation']='actual';save()
         gui_action(r'^preparar actualizacion$',True,auth_cancel=True);time.sleep(3);unchanged(baseline,fact())
@@ -421,7 +410,23 @@ PYMENU'''
         wait_state('applied');stage['actual_backend_confirm_booted']='actual';save()
     else:
         gui_action(r'^confirmar arranque$',True);wait_state('applied');close_info()
+        if gui_only:stage['actual_gui_confirm_booted']='actual';save()
     cmd('test ! -e /var/lib/ayusos/stable-protected.json; test ! -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-previous; test ! -L /nix/var/nix/gcroots/ayusos-stable-987.0-STABLE-candidate')
+    if gui_only:
+        # One real GUI-authorized update only. Backend owns later edge,
+        # power, signature negatives and rollback. Ensure no further
+        # generation prepared, no automatic second apply.
+        n=check_only('available');assert n['sequence']==2 and n['manualAllowed'] is True
+        unchanged(first,fact())
+        stage['actual_gui_first_exact_source_transition']='actual';save()
+        phase('facts')
+        cmd('test "$(nix eval --raw --no-write-lock-file path:/etc/nixos#nixosConfigurations.ayusos.config.system.stateVersion)" = 26.11',timeout=600)
+        stage['actual_stateVersion_preserved']='actual';save()
+        cmd(f'rm -f {R}/sign.pem {R}/tls-private.pem {R}/untrusted-private.pem')
+        lab.shutdown_guest(timeout=150);lab.verify_secondary('gui-consent-final')
+        stage['actual_final_secondary_disk_unchanged']='actual';save()
+        print('NATIVE_GUI_CONSENT_FIRST_SIGNED_GENERATION_ONLY_NOT_RELEASE')
+        return
     # Same fresh index retained historical next edge, never skipped.
     n=check_only('available');assert n['sequence']==2 and n['manualAllowed'] is True
     # Second edge is explicit synthetic lab request with controlled fault.
