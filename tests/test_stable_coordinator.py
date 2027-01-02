@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -282,7 +283,9 @@ class StableCoordinator(F.StableTransactionFixture):
         self.assertEqual(self.profile.resolve(),self.new)
         self.tx.hold.write_bytes(hold)
         rollback=self.old/'bin/switch-to-configuration'
-        rollback.unlink(); rollback.symlink_to('/bin/true')
+        outside=Path(sys.executable).resolve(strict=True)
+        self.assertNotIn(self.root,outside.parents)
+        rollback.unlink(); rollback.symlink_to(outside)
         with self.assertRaises(ValueError): self.tx.recover()
         self.assertEqual(self.profile.resolve(),self.new)
         self.assertTrue(self.tx.journal.exists())
