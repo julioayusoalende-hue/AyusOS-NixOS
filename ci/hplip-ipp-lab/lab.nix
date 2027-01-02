@@ -13,7 +13,9 @@ let
         --replace-fail "'ip', '-j', '-4', 'route'" "'${lib.getExe' pkgs.iproute2 "ip"}', '-j', '-4', 'route'"
     '';
   });
-  deviceID = "MFG:Hewlett-Packard;MDL:HP DeskJet 2700 series;CLS:PRINTER;CMD:PCL3GUI;";
+  # The IEEE 1284 MFG is separate from MDL. The exact upstream models.dat
+  # keys this printer as [deskjet_2700_series], not [hp_deskjet_2700_series].
+  deviceID = "MFG:Hewlett-Packard;MDL:DeskJet 2700 series;CLS:PRINTER;CMD:PCL3GUI;";
   oid = ".1.3.6.1.4.1.11.2.3.9.1.1.7.0";
   snmpFixture = pkgs.writeShellScript "hp-snmp-fixture" ''
     case "$1:$2" in
@@ -82,17 +84,17 @@ in {
       client.wait_until_succeeds("avahi-browse -rt _ipp._tcp | grep -F 'HP spoof LAB'", timeout=40)
       client.succeed("avahi-browse -prt _ipp._tcp >/tmp/ipp-records && cat /tmp/ipp-records")
       client.succeed("avahi-browse -rt _printer._tcp >/tmp/legacy && ! grep -F 'HP DeskJet 2700' /tmp/legacy")
-      client.succeed(f"snmpget -v1 -c public {ip} ${oid} | grep -F 'HP DeskJet 2700 series'")
+      client.succeed(f"snmpget -v1 -c public {ip} ${oid} | grep -F 'MDL:DeskJet 2700 series'")
       # The physical HP Device Manager is a normal desktop user process. Root HPLIP CLI tries to create state under the immutable Nix store.
       client.succeed("runuser -u hptest -- id -u | grep -Fx 1234")
       records = client.succeed("cat /tmp/ipp-records")
       print("IPP_RECORDS", records)
-      manual = client.succeed(f"runuser -u hptest -- env HOME=/home/hptest hp-makeuri {ip}")
+      code, manual = client.execute(f"runuser -u hptest -- env HOME=/home/hptest hp-makeuri -g {ip} 2>&1")
       print("MANUAL_HP_URI", manual)
-      assert f"?ip={ip}" in manual, manual
+      assert code == 0 and f"hp:/net/DeskJet_2700_series?ip={ip}" in manual, manual
       result = client.succeed("runuser -u hptest -- env HOME=/home/hptest hp-probe -bnet -mmdns -o2")
       print(result)
-      assert "hp:/net/" in result and f"?ip={ip}" in result, result
+      assert f"hp:/net/DeskJet_2700_series?ip={ip}" in result, result
       assert f"?ip={bad}" not in result, result
       client.succeed("ss -ltn | grep -E '127.0.0.1:631|\\[::1\\]:631'")
       client.succeed("! ss -ltn | grep -E '0.0.0.0:631|\\*:631'")
