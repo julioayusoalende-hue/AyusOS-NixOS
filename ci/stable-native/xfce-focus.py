@@ -66,6 +66,12 @@ def window(pid,xlib,reslib,diagnose=False):
         rc=fn('XGetWindowProperty',integer,ptr,word,word,c.c_long,c.c_long,integer,word,ptr,ptr,ptr,ptr,ptr)(
             d,w,a,0,128,0,0,ref(t),ref(bits),ref(n),ref(left),ref(data))
         need(rc==0 and bits.value==fmt and n.value and not left.value and data.value,'PROPERTY')
+        if key=='_NET_ACTIVE_WINDOW':
+            # xfwm4 4.20.0 src/netwm.c:1411: WINDOW/32 = [XID, timestamp].
+            # EWMH also permits the standard singleton. Never search the tail.
+            need(t.value==atom('WINDOW') and n.value in (1,2),'ACTIVE_LAYOUT')
+            if diagnose:print('AUTH_X11_ACTIVE_ITEMS',n.value,flush=True)
+            return [word.from_address(data.value).value]
         if fmt==8:return c.string_at(data,n.value)
         return list((word*n.value).from_address(data.value))
     if diagnose:
