@@ -660,10 +660,8 @@ def main():
             raise ValueError('Bloqueo de mantenimiento inseguro.')
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         key=etc/'stable-update-public.pem'; cfg=(etc/'stable-channel.json').read_bytes()
-        tx.set_trust(key,cfg)
-        epoch_runtime.require(tx,key,cfg,fd)
-        authorized=True
-        # Product command stdout is one audited token. Child Nix/openssl output
+        # Product command stdout is one audited token, including during
+        # epoch authentication. Child Nix/openssl output
         # goes to stderr; captured metadata queries remain captured.
         real_run=U.subprocess.run
         def quiet_run(*a,**kw):
@@ -672,6 +670,9 @@ def main():
             return real_run(*a,**kw)
         U.subprocess.run=quiet_run
         try:
+            tx.set_trust(key,cfg)
+            epoch_runtime.require(tx,key,cfg,fd)
+            authorized=True
             if args==['--recover-orphan']:
                 tx.recover_orphan(key,cfg);return
             if args==['--restore-rollback']:
