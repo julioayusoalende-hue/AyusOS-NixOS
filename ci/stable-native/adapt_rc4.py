@@ -180,7 +180,7 @@ def user_home_cwd(text, display=False):
     fixed=original.replace('as_user() { runuser','as_user() ( cd -- "$home" && runuser',1).replace('; }',' )',1)
     return one(text,original,fixed)
 
-def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
+def main(src,dest,source_commit='6f2a192fd2db6d0c068ed436a4efcc6824efbfb9'):
     if not re.fullmatch(r'[a-f0-9]{40}',source_commit):raise ValueError('actual source commit')
     src,dest=Path(src),Path(dest)
     for name,pin in PINS.items():
@@ -190,7 +190,7 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
         out.parent.mkdir(parents=True,exist_ok=True)
         if name=='rc3_vm.py':raw=transform(raw.decode()).encode()
         elif name=='run-rc4-qa.py':
-            raw=raw.replace(b'53ce7e0708052729b4689f26026750c5a652d9e9',source_commit.encode()).replace(b'4d89607e50c7f4b23a685efd40ad3bdf6ce8e420',b'ec861e110633bdf9319ceb9c25671a51bd6a061e')
+            raw=raw.replace(b'53ce7e0708052729b4689f26026750c5a652d9e9',source_commit.encode()).replace(b'4d89607e50c7f4b23a685efd40ad3bdf6ce8e420',b'6aca8b20d874c6876ec1c67d287a18461235046c')
             raw=bazaar_remove_observed(bazaar_catalog(hp_ui(raw.decode()))).encode()
         elif name in ('guest-tools/apps/rc3_apps.sh','guest-tools/rc4-targeted.sh'):
             raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')

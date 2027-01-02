@@ -3,28 +3,28 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-66d74ed-xfce-auth-diagnostic-v28]
+    branches: [ci/first-stable-6f2a192-kde-auth-native-v29]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-66d74ed-xfce-auth-diagnostic-v28
+  group: first-stable-6f2a192-kde-auth-native-v29
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-xfce-auth-diagnostic-v28' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-6f2a192-kde-auth-native-v29' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
-          - desktop: xfce
+          - desktop: kde
             scope: gui-consent
-            artifact_id: 18416578117
-            artifact_zip_sha: 6a489ffd6b53bd06ce9ee557565b1c697498318e1add8d6b098f81abfe10537d
-            iso_sha: fd491e5f2376599b4858933883c9c7d7198109d85ff1d35e5d3020e53759c5f4
-            iso_bytes: 4538419200
+            artifact_id: 18441508831
+            artifact_zip_sha: 3ae8319a1eaee502b839e0753a9f985f83c1c1b4f545eb5ea463c7923ebb12eb
+            iso_sha: fbd033b897c063fef2500c4efa61e68afab3537f351b39e269715827464a9f45
+            iso_bytes: 5353463808
     env:
       EDITION: ${{ matrix.desktop }}
       SCOPE: ${{ matrix.scope }}
@@ -32,11 +32,11 @@ jobs:
       ARTIFACT_ZIP_SHA: ${{ matrix.artifact_zip_sha }}
       ISO_SHA: ${{ matrix.iso_sha }}
       ISO_BYTES: ${{ matrix.iso_bytes }}
-      BUILD_RUN: "53176535308"
-      BUILD_SHA: 879c0b61ff05e54cfaf33e3571ac7046ff3e6bc4
-      SOURCE_NAR: sha256-etdHjDmi64w6UT8/eS0/9ooia/eOOuP3l7xe3e3jjUY=
-      SOURCE_SHA: 67afa0494dbf0a6a847c40e97708613908d643fa
-      SOURCE_TREE: ec861e110633bdf9319ceb9c25671a51bd6a061e
+      BUILD_RUN: "53238871826"
+      BUILD_SHA: d4216d41c47e2d702313c4d31eb4cc1e0d4f1777
+      SOURCE_NAR: sha256-V9bOTWhtIH3YZXpNCANvDzN+jTFrQuoVZezRYnX2bXM=
+      SOURCE_SHA: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+      SOURCE_TREE: 6aca8b20d874c6876ec1c67d287a18461235046c
     steps:
       - name: Require exact pinned successful build and standard KVM hosted runner
         env:
@@ -51,9 +51,9 @@ jobs:
           test "$ISO_BYTES" -gt 1000000000
           test "$ISO_BYTES" -lt 10000000000
           test -c /dev/kvm
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .head_branch=="ci/first-stable-66d74ed-candidate-v2-only" and .event=="push" and .run_attempt==1 and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .head_branch=="ci/first-stable-authfix-6f2a192-candidate" and .event=="push" and .run_attempt==1 and .conclusion=="success"'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/jobs" | jq -e --arg name "candidate ($EDITION)" '[.jobs[]|select(.name==$name and .conclusion=="success")]|length==1'
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name "ayusos-first-stable-66d74ed-$EDITION-UNSIGNED-CANDIDATE" --arg digest "sha256:$ARTIFACT_ZIP_SHA" --argjson run "$BUILD_RUN" '.name==$name and .expired==false and .digest==$digest and .workflow_run.id==$run'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name "ayusos-first-stable-6f2a192-$EDITION-UNSIGNED-CANDIDATE" --arg digest "sha256:$ARTIFACT_ZIP_SHA" --argjson run "$BUILD_RUN" '.name==$name and .expired==false and .digest==$digest and .workflow_run.id==$run'
           before=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
           if (( before < 45 * 1024**3 )); then
             for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
@@ -68,13 +68,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 67afa0494dbf0a6a847c40e97708613908d643fa
+          ref: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
           path: source
           persist-credentials: false
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = 2339bfe2f2f277fe3e44d8e16cc694c196e3175e
+          test "$(git -C harness rev-parse HEAD^)" = b1def6b1364a667f1704ef3edf4bedcd40454db0
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ayusos-first-stable-66d74ed-${{ matrix.desktop }}-${{ matrix.scope }}-NATIVE-DIAGNOSTIC-NOT-RELEASE
+          name: ayusos-first-stable-6f2a192-${{ matrix.desktop }}-${{ matrix.scope }}-NATIVE-DIAGNOSTIC-NOT-RELEASE
           path: ${{ runner.temp }}/diagnostic/
           if-no-files-found: warn
           retention-days: 7

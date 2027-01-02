@@ -27,7 +27,7 @@ def main():
     if a.diagnostic_scope!='full' and (not a.signed_sublab or a.full_gate):raise ValueError('separate lane cannot issue full report')
     source=Path(a.source).resolve();iso=Path(a.iso).resolve()
     remote_source_commit=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
-    if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()!='ec861e110633bdf9319ceb9c25671a51bd6a061e':
+    if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()!='6aca8b20d874c6876ec1c67d287a18461235046c':
         raise ValueError('not exact audited source tree')
     assert sha(iso)==a.artifact_sha and sha(source/'flake.lock')==a.lock_sha
     # Target installer deliberately drops unused Home Manager input and emits

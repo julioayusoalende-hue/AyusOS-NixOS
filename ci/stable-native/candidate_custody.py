@@ -1,8 +1,8 @@
 """Read exact downloaded candidate bytes; no extraction/publishing/signing."""
 import hashlib,json,os,re,sys
 from pathlib import Path
-SOURCE='66d74ed46fc9a967df3224240269f98eef7e673b'
-TREE='ec861e110633bdf9319ceb9c25671a51bd6a061e'
+SOURCE='6f2a192fd2db6d0c068ed436a4efcc6824efbfb9'
+TREE='6aca8b20d874c6876ec1c67d287a18461235046c'
 def sha(p):
     h=hashlib.sha256()
     with Path(p).open('rb') as f:
