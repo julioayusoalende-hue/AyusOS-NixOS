@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Read-only actual Plasma user probe; never alter compositor settings."""
-import json,subprocess,re,sys,time,shutil,os,pathlib
+import json,subprocess,re,sys,time,shutil,os,pathlib,pwd
 E=('/Effects','org.kde.kwin.Effects')
 C=('/Compositor','org.kde.kwin.Compositing')
 KWIN='/nix/store/hc234cc5x9n3njyn84vwm194wa2ygasx-kwin-6.8.4'
+# The disposable guest's root can attest /proc/exe and flag presence;
+# only actual local-user D-Bus/config reads run under the session UID.
+def as_user(argv):
+    user=pwd.getpwnam('rc3test');assert os.geteuid()==0 and user.pw_uid!=0 and user.pw_dir=='/home/rc3test'
+    os.chdir(user.pw_dir)
+    runtime=f'/run/user/{user.pw_uid}'
+    return ['runuser','-u',user.pw_name,'--','env','HOME='+user.pw_dir,'XDG_RUNTIME_DIR='+runtime,'DBUS_SESSION_BUS_ADDRESS=unix:path='+runtime+'/bus',*argv]
 def query(kind,obj,name,typ,*rest):
-    raw=subprocess.check_output(['busctl','--user','--auto-start=no','--json=short',kind,'org.kde.KWin',*obj,name,*rest],timeout=8,text=True,stderr=subprocess.DEVNULL)
+    raw=subprocess.check_output(as_user(['busctl','--user','--auto-start=no','--json=short',kind,'org.kde.KWin',*obj,name,*rest]),timeout=8,text=True,stderr=subprocess.DEVNULL)
     obj=json.loads(raw)
     if obj['type']!=typ:raise ValueError(name)
     val=obj['data']
@@ -16,10 +23,10 @@ def query(kind,obj,name,typ,*rest):
     if typ=='as' and not all(type(x) is str for x in val):raise ValueError(name)
     return val
 def actual_owner():
-    owner=subprocess.check_output(['busctl','--user','--auto-start=no','--json=short','call','org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetConnectionUnixProcessID','s','org.kde.KWin'],text=True,timeout=8)
+    owner=subprocess.check_output(as_user(['busctl','--user','--auto-start=no','--json=short','call','org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetConnectionUnixProcessID','s','org.kde.KWin']),text=True,timeout=8)
     obj=json.loads(owner);assert obj['type']=='u' and len(obj['data'])==1 and type(obj['data'][0]) is int
     proc=pathlib.Path('/proc')/str(obj['data'][0])
-    assert proc.stat().st_uid==os.getuid()!=0
+    assert proc.stat().st_uid==pwd.getpwnam('rc3test').pw_uid!=0
     exe=proc.joinpath('exe').resolve(strict=True)
     assert exe.is_relative_to(KWIN+'/bin') and exe.name in ('kwin_wayland','.kwin_wayland-wrapped')
     # Inspect ONLY presence of the force-animations flag; never emit env.
@@ -38,7 +45,7 @@ def collect():
     if not v:raise ValueError('kreadconfig6 unavailable')
     conf={}
     for group,key in [('Plugins','magiclampEnabled'),('Plugins','scaleEnabled'),('Plugins','squashEnabled'),('Effect-magiclamp','AnimationDuration')]:
-        value=subprocess.check_output([v,'--file','kwinrc','--group',group,'--key',key],text=True,timeout=5).strip()
+        value=subprocess.check_output(as_user([v,'--file','kwinrc','--group',group,'--key',key]),text=True,timeout=5).strip()
         if not re.fullmatch(r'true|false|[0-9]+',value):raise ValueError(key)
         conf[key]=value
     out['config']=conf

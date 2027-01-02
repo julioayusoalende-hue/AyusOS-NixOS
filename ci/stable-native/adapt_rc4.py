@@ -173,7 +173,7 @@ def renderer_scope(text):
   test "$(loginctl show-session "$sid" -p Active --value)" = yes
   test "$(loginctl show-session "$sid" -p Remote --value)" = no
   test "$(loginctl show-session "$sid" -p Type --value)" = wayland
-  as_user "$python" /mnt/guest/kwin-renderer-probe.py
+  "$python" -I -B /mnt/guest/kwin-renderer-probe.py
   ;;
 """
     return one(text,'case "$phase" in\n','case "$phase" in\n'+phase)
