@@ -186,9 +186,41 @@ PYMENU'''
         if not confirm:
             consent_cancel()
             return
+        # The installed GUI hardcodes this path. Never supply a substitute.
+        cmd("""p=/run/wrappers/bin/pkexec
+if ! test -x "$p" || ! test -u "$p" || ! test "$(stat -Lc %u "$p")" = 0; then
+  echo NATIVE_STATUS_PKEXEC_WRAPPER_UNAVAILABLE
+  exit 1
+fi""")
         lab.click_text(label,timeout=40,region=(.20,.20,.80,.85),tag='actual-explicit-confirm')
         # Genuine PolKit authentication; no permissive rule, no password in logs.
-        lab.wait_text(r'contrasena|password|autenticar|authenticate',timeout=60,tag='lab-real-polkit')
+        try:
+            lab.wait_text(r'contrasena|password|autenticar|authenticate',timeout=60,tag='lab-real-polkit')
+        except TimeoutError:
+            # Only fixed categories. No auth screenshot, argv or journal export.
+            cmd(RUNNER+r''' "$p" - <<'PYAUTH'
+import pathlib,pwd,os
+uid=pwd.getpwnam('rc3test').pw_uid
+counts=dict(agent=0,helper=0,pkexec=0,result=0,unavailable=0,failed=0,success=0)
+for p in pathlib.Path('/proc').iterdir():
+    if not p.name.isdigit():continue
+    try:
+        exe=pathlib.Path(os.readlink(p/'exe')).name
+        if exe=='pkexec':counts['pkexec']+=1
+        if exe=='polkit-agent-helper-1':counts['helper']+=1
+        if p.stat().st_uid!=uid:continue
+        if 'polkit' in exe and 'agent' in exe:counts['agent']+=1
+        if exe not in ('zenity','.zenity-wrapped'):continue
+        args=(p/'cmdline').read_bytes().split(b'\0')
+        if b'--info' not in args or '--title=AyusOS · Actualizaciones'.encode() not in args:continue
+        counts['result']+=1
+        for key,msg in [('unavailable','Autorización cancelada'),('failed','No se ha confirmado la operación'),('success','Actualización preparada'),('success','Arranque confirmado correctamente')]:
+            if any(v.startswith(('--text='+msg).encode()) for v in args):counts[key]+=1
+    except OSError:continue
+print('NATIVE_AUTH_TIMEOUT',counts)
+PYAUTH''',timeout=25,check=False)
+            print('NATIVE_AUTH_NOTICE',notice()['status'],flush=True)
+            raise
         if auth_cancel:
             lab.click_text(r'^cancelar$|^cancel$',timeout=30,tag='actual-polkit-cancel')
             close_info();return

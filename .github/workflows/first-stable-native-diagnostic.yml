@@ -3,16 +3,16 @@
 name: First stable native baseline and signed synthetic sublabs (no release)
 on:
   push:
-    branches: [ci/first-stable-66d74ed-native-diagnostic-v25]
+    branches: [ci/first-stable-66d74ed-xfce-auth-diagnostic-v28]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: first-stable-66d74ed-native-diagnostic-v25
+  group: first-stable-66d74ed-xfce-auth-diagnostic-v28
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-native-diagnostic-v25' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-66d74ed-xfce-auth-diagnostic-v28' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -25,12 +25,6 @@ jobs:
             artifact_zip_sha: 6a489ffd6b53bd06ce9ee557565b1c697498318e1add8d6b098f81abfe10537d
             iso_sha: fd491e5f2376599b4858933883c9c7d7198109d85ff1d35e5d3020e53759c5f4
             iso_bytes: 4538419200
-          - desktop: kde
-            scope: gui-consent
-            artifact_id: 18416148475
-            artifact_zip_sha: 4d83ff52fdeaea734e4ad9e352146681672bec4cb4ff317e075b9401f54e78a4
-            iso_sha: c48ab264046c8f791c31c27e3abf640f82fc17049556360c79db7d17e8f8f9b7
-            iso_bytes: 5353463808
     env:
       EDITION: ${{ matrix.desktop }}
       SCOPE: ${{ matrix.scope }}
@@ -80,7 +74,7 @@ jobs:
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
-          test "$(git -C harness rev-parse HEAD^)" = b1bc4194db963992fdf65bd586667021d68c9e8f
+          test "$(git -C harness rev-parse HEAD^)" = 2339bfe2f2f277fe3e44d8e16cc694c196e3175e
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"
