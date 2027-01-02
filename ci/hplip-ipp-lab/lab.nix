@@ -39,7 +39,8 @@ in {
         imports = [ ../../modules/peripherals.nix ];
         services.printing.drivers = lib.mkForce [ hp ];
         hardware.sane.extraBackends = lib.mkForce [ hp pkgs.sane-airscan ];
-        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp ];
+        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp pkgs.util-linux ];
+        users.users.hptest = { isNormalUser = true; createHome = true; uid = 1234; };
         networking.firewall.enable = true;
         virtualisation.memorySize = 2048;
       };
@@ -82,9 +83,14 @@ in {
       client.succeed("avahi-browse -prt _ipp._tcp >/tmp/ipp-records && cat /tmp/ipp-records")
       client.succeed("avahi-browse -rt _printer._tcp >/tmp/legacy && ! grep -F 'HP DeskJet 2700' /tmp/legacy")
       client.succeed(f"snmpget -v1 -c public {ip} ${oid} | grep -F 'HP DeskJet 2700 series'")
-      manual = client.succeed(f"hp-makeuri {ip}")
+      # The physical HP Device Manager is a normal desktop user process. Root HPLIP CLI tries to create state under the immutable Nix store.
+      client.succeed("runuser -u hptest -- id -u | grep -Fx 1234")
+      records = client.succeed("cat /tmp/ipp-records")
+      print("IPP_RECORDS", records)
+      manual = client.succeed(f"runuser -u hptest -- env HOME=/home/hptest hp-makeuri {ip}")
+      print("MANUAL_HP_URI", manual)
       assert f"?ip={ip}" in manual, manual
-      result = client.succeed("hp-probe -bnet -mmdns -o2")
+      result = client.succeed("runuser -u hptest -- env HOME=/home/hptest hp-probe -bnet -mmdns -o2")
       print(result)
       assert "hp:/net/" in result and f"?ip={ip}" in result, result
       assert f"?ip={bad}" not in result, result
