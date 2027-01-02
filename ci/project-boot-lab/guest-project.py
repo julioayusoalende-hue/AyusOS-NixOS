@@ -16,7 +16,7 @@ GUEST=Path(__file__).resolve().parent
 R=Path('/var/lib/ayusos/stable-native-lab')
 STATE=Path('/var/lib/ayusos');SOURCE=Path('/etc/nixos/ayusos')
 PROFILE=Path('/nix/var/nix/profiles/system');BOOT=Path('/run/booted-system')
-CANDIDATE='be796131a70c7878f5055ee217e1d9c1fc896190'
+CANDIDATE='13dc5b56f4cf8be778c2a86ef0e135d3cdb1d558'
 LAB_ID='987.0-STABLE'
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
