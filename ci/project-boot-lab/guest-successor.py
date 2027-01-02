@@ -66,6 +66,16 @@ def prepare(old):
     assert after['booted']==before['booted'] and after['bootId']==before['bootId'] and after['profile']!=before['profile']
     assert after['sourceSha256']==proof['after']['sourceSha256'] and after['selectedCatalogueSha256']==proof['after']['sourceSha256']
     assert (STATE/('stable-protected'+SUFFIX+'.json')).is_file() and sha(raw(SOURCE/RF.PATH))==proof['after_file']
+    # The actual installed service must refuse GC while the successor is
+    # prepared, even with no GUI session or operator present.
+    dead=R/'pending-epoch-gc-sentinel';old.write(dead,b'SYNTHETIC PENDING EPOCH GC SENTINEL')
+    dead_store=old.run('nix-store','--add',dead,capture_output=True,text=True).stdout.strip()
+    assert Path(dead_store).exists()
+    execstart=subprocess.check_output(['systemctl','show','-p','ExecStart','--value','ayusos-cleanup.service'],text=True)
+    assert 'ayusos-stable-update --cleanup' in execstart,execstart
+    subprocess.run(['systemctl','start','ayusos-cleanup.service'],check=True,timeout=300)
+    assert Path(dead_store).exists() and facts(old)==after
+    print('NATIVE_INSTALLED_CLEANUP_SERVICE_HOLDS_PENDING_SUCCESSOR_PASS',flush=True)
     old.write(R/'successor-prepared.json',old.canon(after))
     print('NATIVE_FIRST_EPOCH_SUCCESSOR_PREPARED_NO_REBOOT_PASS',flush=True)
 
@@ -89,15 +99,20 @@ def confirm(old):
 
 def cleanup(old):
     # Only isolated runner, actual root-owned Nix profile, synthetic signed
-    # receipt. This is a lab adapter, not an installed product service.
-    P,I,F,U=old.product();import stable_update as S,project_journal as J,guarded_cleanup as C
+    # receipt. Execute the immutable installed systemd service.
+    P,I,F,U=old.product();import stable_update as S
     before=facts(old);receipt=read(DEPOSIT/'receipt.json')
     tx=S.StableTransaction(Path('/etc/nixos'),STATE,PROFILE,BOOT,Path('/proc/sys/kernel/random/boot_id'),P.identity(raw('/etc/ayusos/release-identity.json')))
     key=Path('/etc/ayusos/stable-update-public.pem');cfg=raw('/etc/ayusos/stable-channel.json')
     dead=R/'post-epoch-gc-sentinel';old.write(dead,b'SYNTHETIC POST-EPOCH UNROOTED GC SENTINEL');dead_store=old.run('nix-store','--add',dead,capture_output=True,text=True).stdout.strip()
     assert Path(dead_store).exists()
-    with J.maintenance(STATE,0) as j:result=C.clean(tx,key,cfg,j.fd)
-    assert result=='cleanup-complete' and not Path(dead_store).exists()
+    execstart=subprocess.check_output(['systemctl','show','-p','ExecStart','--value','ayusos-cleanup.service'],text=True)
+    assert 'ayusos-stable-update --cleanup' in execstart,execstart
+    timer=subprocess.check_output(['systemctl','show','-p','Persistent','--value','ayusos-cleanup.timer'],text=True).strip()
+    assert timer=='yes',timer
+    subprocess.run(['systemctl','start','ayusos-cleanup.service'],check=True,timeout=2400)
+    assert not Path(dead_store).exists()
+    print('NATIVE_INSTALLED_PERSISTENT_CLEANUP_SERVICE_PASS',flush=True)
     assert facts(old)==before
     for end,closure,gen in [('previous',receipt['oldClosure'],receipt['priorGeneration']),('candidate',receipt['newClosure'],receipt['confirmedGeneration'])]:
         assert Path(closure).exists() and (tx.gcroots/('ayusos-project-epoch-1-'+end)).resolve(strict=True)==Path(closure)

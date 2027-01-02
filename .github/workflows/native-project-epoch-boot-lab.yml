@@ -1,18 +1,18 @@
 # INERT: pins must be replaced with actual immutable successful candidate build;
 # this is NOT a complete release gate. Exact ISO bytes only, no rebuild.
-name: Native encrypted project migration and successor stdout lab (no release)
+name: Native encrypted project migration, successor and installed cleanup service (no release)
 on:
   push:
-    branches: [ci/native-project-epoch-stdout-lab-v1]
+    branches: [ci/native-project-epoch-cleanup-service-lab-v1]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: native-project-epoch-stdout-lab-v1
+  group: native-project-epoch-cleanup-service-lab-v1
   cancel-in-progress: false
 jobs:
   installed:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/native-project-epoch-stdout-lab-v1' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/native-project-epoch-cleanup-service-lab-v1' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -87,15 +87,15 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 13dc5b56f4cf8be778c2a86ef0e135d3cdb1d558
+          ref: d5c0d0c6f369c4cc1f76e27e2f4ad571bca88867
           path: candidate
           persist-credentials: false
       - name: Verify exact candidate/source and reviewed harness
         run: |
           set -euo pipefail
           test "$(git -C harness rev-parse HEAD)" = e73403d014aded6fa3e852a34bca5cacc802847c
-          test "$(git -C candidate rev-parse HEAD)" = 13dc5b56f4cf8be778c2a86ef0e135d3cdb1d558
-          test "$(git -C candidate rev-parse HEAD^{tree})" = d9adc3eea6caddfd8f50da8a7cfe37baef6c0238
+          test "$(git -C candidate rev-parse HEAD)" = d5c0d0c6f369c4cc1f76e27e2f4ad571bca88867
+          test "$(git -C candidate rev-parse HEAD^{tree})" = 49484c2ad18f7764f70fc0a5d6656bfc4e399576
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test -z "$(git -C source status --porcelain --untracked-files=all)"
