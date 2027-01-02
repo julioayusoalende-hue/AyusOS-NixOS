@@ -1,0 +1,24 @@
+name: Isolated frozen bootstrap toolchain proof
+on: [push]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+          path: stable
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Native frozen wrapper and verified-copy signature gate
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/ci/native-bootstrap-lab:$PWD/stable/installer"
+          python3 -B ci/native-bootstrap-lab/test_trusted_tools.py
+          python3 -B ci/native-bootstrap-lab/native_test.py
