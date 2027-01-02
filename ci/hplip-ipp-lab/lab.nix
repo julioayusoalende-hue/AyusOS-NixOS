@@ -15,7 +15,7 @@ let
   });
   # Invoke the exact shipped Qt wizard, not a mock of the discovery logic.
   guiPython = pkgs.python3.withPackages (ps: with ps; [
-    dbus pillow pygobject3 reportlab usbutils dbus-python distro pyqt5 pyqt5-sip
+    pillow pygobject3 reportlab dbus-python distro pyqt5 pyqt5-sip
   ]);
   guiTest = pkgs.writeText "hp-setup-native-test.py" ''
     import os, sys
@@ -85,7 +85,7 @@ in {
         imports = [ ../../modules/peripherals.nix ];
         services.printing.drivers = lib.mkForce [ hp ];
         hardware.sane.extraBackends = lib.mkForce [ hp pkgs.sane-airscan ];
-        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp pkgs.util-linux guiRunner ];
+        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp pkgs.util-linux pkgs.dbus pkgs.usbutils guiRunner ];
         users.users.hptest = { isNormalUser = true; createHome = true; uid = 1234; };
         networking.firewall.enable = true;
         virtualisation.memorySize = 2048;
