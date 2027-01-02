@@ -147,8 +147,8 @@ CONF
           && !cfg.services.printing.openFirewall && !cfg.services.printing.defaultShared
           && !cfg.services.printing.browsing && !cfg.services.saned.enable && !cfg.hardware.sane.openFirewall
           && cfg.services.system-config-printer.enable
-          && builtins.any (p: toString p == toString (pkgs.hplip.override { withPlugin = false; withQt5 = true; })) cfg.services.printing.drivers
-          && builtins.any (p: toString p == toString (pkgs.hplip.override { withPlugin = false; withQt5 = true; })) cfg.hardware.sane.extraBackends
+          && builtins.any (p: toString p == toString (import ./packages/hplip.nix { inherit pkgs; })) cfg.services.printing.drivers
+          && builtins.any (p: toString p == toString (import ./packages/hplip.nix { inherit pkgs; })) cfg.hardware.sane.extraBackends
           && builtins.any (p: toString p == toString pkgs.sane-airscan) cfg.hardware.sane.extraBackends
           && !cfg.services.samba.enable
           && (if kde then has "kio-extras" && has "kio-fuse" && has "print-manager" else cfg.services.gvfs.enable && has "gvfs")
@@ -260,7 +260,7 @@ CONF
       # binaries so a future pin cannot silently remove native SMB support.
       rc3-default-apps = let
         tb = import ./packages/thunderbird-es.nix { inherit pkgs; };
-        hp = pkgs.hplip.override { withPlugin = false; withQt5 = true; };
+        hp = import ./packages/hplip.nix { inherit pkgs; };
         cfg = (installed "kde").config;
         sane = cfg.environment.etc."sane-libs".source;
       in pkgs.runCommand "ayusos-default-apps-payload" { nativeBuildInputs = [ pkgs.python3 ]; } ''

@@ -3,7 +3,7 @@ let
   # One open HPLIP package for CUPS, SANE and the HP Device Manager menu.
   # Upstream HPLIP's graphical suite requires PyQt5 and the native Qt wrapper.
   # Keep the optional proprietary plugin strictly excluded.
-  hp = pkgs.hplip.override { withPlugin = false; withQt5 = true; };
+  hp = import ../packages/hplip.nix { inherit pkgs; };
   # NixOS Avahi's upstream openFirewall opens UDP 5353 on every interface.
   # Keep that off by default and accept only link-scoped multicast plus
   # RFC 6762 same-link unicast replies. No other discovery protocol is opened.
