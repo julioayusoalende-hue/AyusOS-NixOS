@@ -57,8 +57,11 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
                 lab.wait_text(r'autenticacion requerida|introduzca la contrasena|password',timeout=50,tag='native-smb-auth')
                 lab.key('ctrl-a');lab.type_text('WORKGROUP');lab.key('tab');lab.type_text('rc3-share-only');lab.key('ret')
             lab.wait_text(r'rc3.?smb',timeout=100,tag='native-smb-share')
-            lab.key('esc');lab.key('ctrl-a');lab.key('ctrl-c');lab.key('ctrl-l');lab.type_text('/home/rc3test');lab.key('ret')
-            time.sleep(3);lab.key('esc');lab.key('ctrl-v');time.sleep(3)
+            # Alt+Home is the file managers' Home action; avoid typing paths
+            # through QMP (the actual guest keyboard layout may differ).
+            lab.key('esc');lab.key('ctrl-a');lab.key('ctrl-c');lab.key('alt-home')
+            lab.wait_text(r'rc3test|carpeta personal|home',timeout=30,tag='native-smb-home')
+            time.sleep(2);lab.key('esc');lab.key('ctrl-v');time.sleep(5)
             lab.screen('native-smb-copy')
             text=qa.app('smb-check','RC3_AUTHENTICATED_SMB_COPY_SHA256_PASS')
             (out/'native-smb.txt').write_text(text);qa.cleanup_app()

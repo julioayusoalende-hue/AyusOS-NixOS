@@ -27,7 +27,7 @@ f4304bb4f90e15d9898bc5b1d65e13daf05dcdefa2be1b384269bc54c1687eaa  ./prior-printi
 a5f6530622d4ecb38f8126c03991225464c881691333cac4fc2ff4fd61effcd8  ./prior-rc4/test_harness.py
 53e582becda0d20537907ef4d87187260f4d1fcae2a0d022abaadeac9966621f  ./profile-gates.sh
 6034a233cf3247159f4a7c79789f0d8d17e5859236f51f7006d62cb84349960a  ./run-first-install.py
-bf73f4254dc3e38d9ac3bf61d086be03fc297b11cd65eb4ec880fe61ccb2162e  ./run-signed-native.py
+71114992df0702aa1ffa3740ce5176ad480689aac347b2dccfc18ce4e6ee7453  ./run-signed-native.py
 07a7cef70ffd55f5249bddf086261270f02204d9c3097a61de492dd50fb99338  ./signed-lab.py
 e107aef59ec0ba9948b6580d2309984b7ce30bcf0b48c0d35e6b0ad51d3ff66d  ./unpack-candidate.py
 9d47dedfb4bf785513f9b0210696e4d59d16917fe64fecd38b7eae66956d3c81  ./validate-installed.sh
