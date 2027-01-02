@@ -1,0 +1,189 @@
+# INERT: pins must be replaced with actual immutable successful candidate build;
+# this is NOT a complete release gate. Exact ISO bytes only, no rebuild.
+name: Native encrypted project migration, successor and rollback lab (no release)
+on:
+  push:
+    branches: [ci/native-project-epoch-luks-full-lab-v2]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-project-epoch-luks-full-lab-v2
+  cancel-in-progress: false
+jobs:
+  installed:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/native-project-epoch-luks-full-lab-v2' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - desktop: kde
+            scope: signed-backend
+            lane: successor
+            artifact_id: 18441508831
+            artifact_zip_sha: 3ae8319a1eaee502b839e0753a9f985f83c1c1b4f545eb5ea463c7923ebb12eb
+            iso_sha: fbd033b897c063fef2500c4efa61e68afab3537f351b39e269715827464a9f45
+            iso_bytes: 5353463808
+          - desktop: xfce
+            scope: signed-backend
+            lane: successor
+            artifact_id: 18441957315
+            artifact_zip_sha: e288e3645a3db15c36ef33c37ea5b49b1004c8b90e23b11d0473624b945f19c1
+            iso_sha: 38de0716798d0657d3a50b5226c0969a14172d1f9aebce556bf77e465f56e6e0
+            iso_bytes: 4538419200
+          - desktop: xfce
+            scope: signed-backend
+            lane: rollback
+            artifact_id: 18441957315
+            artifact_zip_sha: e288e3645a3db15c36ef33c37ea5b49b1004c8b90e23b11d0473624b945f19c1
+            iso_sha: 38de0716798d0657d3a50b5226c0969a14172d1f9aebce556bf77e465f56e6e0
+            iso_bytes: 4538419200
+    env:
+      EDITION: ${{ matrix.desktop }}
+      SCOPE: ${{ matrix.scope }}
+      PROJECT_LANE: ${{ matrix.lane }}
+      ARTIFACT_ID: ${{ matrix.artifact_id }}
+      ARTIFACT_ZIP_SHA: ${{ matrix.artifact_zip_sha }}
+      ISO_SHA: ${{ matrix.iso_sha }}
+      ISO_BYTES: ${{ matrix.iso_bytes }}
+      BUILD_RUN: "53238871826"
+      BUILD_SHA: d4216d41c47e2d702313c4d31eb4cc1e0d4f1777
+      SOURCE_NAR: sha256-V9bOTWhtIH3YZXpNCANvDzN+jTFrQuoVZezRYnX2bXM=
+      SOURCE_SHA: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+      SOURCE_TREE: 6aca8b20d874c6876ec1c67d287a18461235046c
+    steps:
+      - name: Require exact pinned successful build and standard KVM hosted runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ISO_BYTES" =~ ^[0-9]+$ ]]
+          [[ "$BUILD_SHA" =~ ^[a-f0-9]{40}$ && "$ARTIFACT_ZIP_SHA" =~ ^[a-f0-9]{64}$ && "$ISO_SHA" =~ ^[a-f0-9]{64}$ && "$SOURCE_NAR" =~ ^sha256-[A-Za-z0-9+/]{43}=$ ]]
+          test "$ISO_BYTES" -gt 1000000000
+          test "$ISO_BYTES" -lt 10000000000
+          test -c /dev/kvm
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .head_branch=="ci/first-stable-authfix-6f2a192-candidate" and .event=="push" and .run_attempt==1 and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/jobs" | jq -e --arg name "candidate ($EDITION)" '[.jobs[]|select(.name==$name and .conclusion=="success")]|length==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name "ayusos-first-stable-6f2a192-$EDITION-UNSIGNED-CANDIDATE" --arg digest "sha256:$ARTIFACT_ZIP_SHA" --argjson run "$BUILD_RUN" '.name==$name and .expired==false and .digest==$digest and .workflow_run.id==$run'
+          before=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          if (( before < 45 * 1024**3 )); then
+            for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
+              if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then sudo rm -rf -- "$path"; fi
+            done
+          fi
+          test "$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')" -ge "$((32 * 1024**3))"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e73403d014aded6fa3e852a34bca5cacc802847c
+          path: harness
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: fixture
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: be796131a70c7878f5055ee217e1d9c1fc896190
+          path: candidate
+          persist-credentials: false
+      - name: Verify exact candidate/source and reviewed harness
+        run: |
+          set -euo pipefail
+          test "$(git -C harness rev-parse HEAD)" = e73403d014aded6fa3e852a34bca5cacc802847c
+          test "$(git -C candidate rev-parse HEAD)" = be796131a70c7878f5055ee217e1d9c1fc896190
+          test "$(git -C candidate rev-parse HEAD^{tree})" = bde30142fd9a37401d386659f4f9e4ec2c751ba1
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          test -z "$(git -C source status --porcelain --untracked-files=all)"
+          mapfile -t active < <(find harness/.github/workflows -maxdepth 1 -type f | sort)
+          test "${#active[@]}" -eq 1
+          test "${active[0]}" = harness/.github/workflows/first-stable-native-diagnostic.yml
+          if git -C harness diff --name-only HEAD^ HEAD | grep -Ev '^ci/stable-native/|^\.github/workflows/(build|first-stable-native-diagnostic)\.yml$'; then exit 1; fi
+          cd harness/ci/stable-native && sha256sum --check REVIEWED-HARNESS.sha256
+      - name: Native runner preflight (disposable runner only)
+        run: |
+          set -euo pipefail
+          # Install simulator tools on disposable host without starting real
+          # host CUPS/SMB/Avahi listeners. Respect preexisting policy-rc.d.
+          for unit in smbd nmbd avahi-daemon cups; do if systemctl is-active --quiet "$unit.service"; then echo "Unexpected active host $unit before fixture dependencies"; exit 1; fi; done
+          created=0
+          if [ ! -e /usr/sbin/policy-rc.d ]; then
+            printf '#!/bin/sh\nexit 101\n' > "$RUNNER_TEMP/ayusos-policy-rc.d"
+            sudo install -m755 "$RUNNER_TEMP/ayusos-policy-rc.d" /usr/sbin/policy-rc.d
+            created=1
+          else
+            test -x /usr/sbin/policy-rc.d
+            for unit in smbd nmbd avahi-daemon cups; do
+              rc=0; sudo /usr/sbin/policy-rc.d "$unit" start || rc=$?
+              test "$rc" = 101
+            done
+          fi
+          cleanup_policy(){ if [ "$created" = 1 ]; then sudo cmp "$RUNNER_TEMP/ayusos-policy-rc.d" /usr/sbin/policy-rc.d && sudo rm -- /usr/sbin/policy-rc.d; fi; }
+          trap cleanup_policy EXIT
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr tesseract-ocr-spa python3-pil python3-opencv python3-numpy acl cups-ipp-utils avahi-daemon avahi-utils samba smbclient dbus curl iproute2 acpica-tools
+          for unit in smbd nmbd avahi-daemon cups; do if systemctl is-active --quiet "$unit.service"; then echo "Unexpected active host $unit"; exit 1; fi; done
+          cleanup_policy; created=0; trap - EXIT
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          python3 - <<'PY'
+          import os,fcntl
+          fd=os.open('/dev/kvm',os.O_RDWR|os.O_CLOEXEC)
+          try: assert fcntl.ioctl(fd,0xAE00,0)==12
+          finally: os.close(fd)
+          PY
+      - name: Verify artifact ZIP and full ISO bytes, never rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -n --arg source_sha "$SOURCE_SHA" --arg build_sha "$BUILD_SHA" --argjson run_id "$BUILD_RUN" --arg source_nar "$SOURCE_NAR" --argjson iso_bytes "$ISO_BYTES" --arg iso_sha "$ISO_SHA" --arg artifact_zip_sha "$ARTIFACT_ZIP_SHA" '{source_sha:$source_sha,build_sha:$build_sha,run_id:$run_id,source_nar:$source_nar,iso_bytes:$iso_bytes,iso_sha:$iso_sha,artifact_zip_sha:$artifact_zip_sha}' > "$RUNNER_TEMP/pins.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/iso-candidate.zip"
+          python3 harness/ci/stable-native/unpack-candidate.py "$RUNNER_TEMP/iso-candidate.zip" "$RUNNER_TEMP/iso-candidate" source "$EDITION" "$RUNNER_TEMP/pins.json"
+          rm -- "$RUNNER_TEMP/iso-candidate.zip"
+      - name: Assemble disposable native project fixture
+        run: |
+          set -euo pipefail
+          python3 fixture/ci/project-boot-lab/install_fixture.py "$PWD/harness/ci/stable-native" "$PWD/fixture/ci/project-boot-lab" "$PWD/candidate"
+      - name: Actual scoped native evidence (not release/signing authority)
+        run: |
+          set -euo pipefail
+          lock_sha=$(sha256sum source/flake.lock | cut -d' ' -f1)
+          identity=$(sha256sum "$RUNNER_TEMP/pins.json" | cut -d' ' -f1)
+          test "$SCOPE" = signed-backend
+          entry=--signed-backend
+          bash harness/ci/stable-native/profile-gates.sh "$entry" --source "$(realpath source)" --profile "$EDITION" --lane first-stable --identity "$identity" --lock-sha "$lock_sha" --artifact-sha "$ISO_SHA" --iso "$RUNNER_TEMP/iso-candidate/AyusOS-NixOS-1.0-STABLE-$EDITION.iso" --out "$RUNNER_TEMP/native-$EDITION"
+      - name: Collect only bounded sanitized diagnostic results, no private keys or disks
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/diagnostic"
+          python3 - <<'PYFIXTURE'
+          import os,hashlib,json,shutil
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP']);src=root/('native-'+os.environ['EDITION']);dest=root/'diagnostic'
+          hashes={}
+          for name in ('baseline.json','native-app-checks.json','synthetic-signed/signed-sublab.json'):
+              p=src/name
+              if p.is_file() and not p.is_symlink() and p.stat().st_size<=1024*1024:
+                  q=dest/name;q.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,q);hashes[name]=hashlib.sha256(q.read_bytes()).hexdigest()
+          (dest/'EVIDENCE.json').write_text(json.dumps({'status':'NATIVE_PROJECT_LAB_NOT_RELEASE','files':hashes},sort_keys=True)+'\n')
+          PYFIXTURE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ayusos-project-epoch-${{ matrix.desktop }}-${{ matrix.lane }}-NATIVE-LAB-NOT-RELEASE
+          path: ${{ runner.temp }}/diagnostic/
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: false
