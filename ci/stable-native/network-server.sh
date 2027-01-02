@@ -43,10 +43,10 @@ for i in $(seq 1 20); do
 done
 grep -E '^=.*;IPv4;AyusOSGenericIPP;' "$w/discovery"; grep -E '^=.*;IPv6;AyusOSGenericIPP;' "$w/discovery"
 if grep -F AyusOSGenericManual "$w/discovery"; then exit 1; fi
-printf 'rc3-share-only\nrc3-share-only\n' | smbpasswd -c "$w/smb.conf" -s -a rc3share
+printf 'rc3shareonly\nrc3shareonly\n' | smbpasswd -c "$w/smb.conf" -s -a rc3share
 smbd --foreground --no-process-group --configfile "$w/smb.conf" >"$w/smb-server.log" 2>&1 &
 smb=$!
-for i in $(seq 1 30); do if smbclient "//192.0.2.1/ayusos" -U 'rc3share%rc3-share-only' -c ls >"$w/smb-health"; then break; fi; kill -0 "$smb"; sleep 1; done
+for i in $(seq 1 30); do if smbclient "//192.0.2.1/ayusos" -U 'rc3share%rc3shareonly' -c ls >"$w/smb-health"; then break; fi; kill -0 "$smb"; sleep 1; done
 grep -F RC3SMB.txt "$w/smb-health"
 touch "$w/READY"
 wait -n "$a" "$b" "$advert" "$smb"

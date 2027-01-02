@@ -55,7 +55,7 @@ def native(lab,ui,out,qa=None,network=None,scope='full'):
             qa.app('smb-start');lab.gui()
             if lab.desktop=='xfce':
                 lab.wait_text(r'autenticacion requerida|introduzca la contrasena|password',timeout=50,tag='native-smb-auth')
-                lab.key('ctrl-a');lab.type_text('WORKGROUP');lab.key('tab');lab.type_text('rc3-share-only');lab.key('ret')
+                lab.key('ctrl-a');lab.type_text('WORKGROUP');lab.key('tab');lab.type_text('rc3shareonly');lab.key('ret')
             lab.wait_text(r'rc3.?smb',timeout=100,tag='native-smb-share')
             # Alt+Home is the file managers' Home action; avoid typing paths
             # through QMP (the actual guest keyboard layout may differ).

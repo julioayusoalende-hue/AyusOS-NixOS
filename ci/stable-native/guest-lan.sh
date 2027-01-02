@@ -18,7 +18,7 @@ ns=aynat-sim; peer=aynat-peer; veth=aynat-veth
 # server packages installed, no Nix cloud build/retrieval in this test.
 # If any capability missing, report LAN pending, never claim a pass.
 closure=$(nix-store -qR /run/current-system)
-for program in ip nmcli unshare mount hostname ss dbus-daemon avahi-daemon busctl ippeveprinter avahi-publish-service avahi-browse ipptool smbd smbpasswd smbclient curl python3; do
+for program in ip nmcli unshare setsid mount hostname ss dbus-daemon avahi-daemon busctl ippeveprinter avahi-publish-service avahi-browse ipptool smbd smbpasswd smbclient curl python3; do
   if ! command -v "$program" >/dev/null; then
     found=""
     while read -r store; do
@@ -148,7 +148,9 @@ EOF
  EXPECT job-state WITH-VALUE 9
 }
 EOF
-  nohup ip netns exec "$ns" unshare --mount --uts --propagation private bash "$(realpath "$(dirname "$0")/guest-lan-server.sh")" "$w" >"$w/server.log" 2>&1 </dev/null &
+  # Separate session/process group from the serial control agent; Samba shutdown
+  # may signal its process group. Never share that group.
+  nohup setsid --wait ip netns exec "$ns" unshare --mount --uts --propagation private bash "$(realpath "$(dirname "$0")/guest-lan-server.sh")" "$w" >"$w/server.log" 2>&1 </dev/null &
   pid=$!
   for i in $(seq 1 180); do if test -f "$w/READY"; then cat "$w/server.log"; echo NATIVE_ISOLATED_PRINTER_SMB_SERVER_READY; exit 0; fi; kill -0 "$pid" || break; sleep 2; done
   cat "$w/server.log"; exit 1;;
@@ -181,10 +183,14 @@ PYIN
   echo NATIVE_ISOLATED_REMOTE_CLIENT_CANNOT_REACH_CUPS_SMB_SERVERS;;
 stop-services)
   test -f "$w/own-ns"; test -f "$w/READY"
+  # Only the owned, isolated network namespace may be signalled.
+  test "$(ip netns exec "$ns" readlink /proc/self/ns/net)" != "$(readlink /proc/self/ns/net)"
   pids=$(ip netns pids "$ns"); test -n "$pids"
+  echo NATIVE_PRIVATE_STOP_BEGIN
   kill $pids || true
   for i in $(seq 1 10); do [ -z "$(ip netns pids "$ns")" ] && break; sleep 1; done
   test -z "$(ip netns pids "$ns")"
+  echo NATIVE_PRIVATE_STOP_COMPLETE
   ip netns exec "$ns" ip addr add 192.0.2.250/24 dev "$peer"
   ip netns exec "$ns" ip -6 addr add fd42:aa:2027::250/64 dev "$peer" nodad;;
 packet)
@@ -205,6 +211,7 @@ PY2
   ;;
 cleanup)
   if test -f "$w/own-ns" && ip netns list | grep -qw "$ns"; then
+    test "$(ip netns exec "$ns" readlink /proc/self/ns/net)" != "$(readlink /proc/self/ns/net)"
     pids=$(ip netns pids "$ns")
     if test -n "$pids"; then kill $pids || true; fi
     for _ in $(seq 1 10); do [ -z "$(ip netns pids "$ns")" ] && break; sleep 1; done

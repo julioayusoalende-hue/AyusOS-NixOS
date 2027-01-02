@@ -181,7 +181,33 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
             raw=raw.replace(b'RC4-DEVELOPMENT',b'(1\\.0|987\\.0)-STABLE')
             if name.endswith('rc3_apps.sh'):
                 raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
-                raw=user_home_cwd(raw.decode()).encode()
+                text=user_home_cwd(raw.decode())
+                # Thunar forwards URI to its already-running process via D-Bus;
+                # the transient unit can exit successfully before MainPID/readlink.
+                text=one(text, "else app_start thunar 'smb://rc3share@192.0.2.1/ayusos'; fi", """else
+    wait_session
+    as_user systemctl --user stop rc3-app.service 2>/dev/null || true
+    launcher=$(readlink -f /run/current-system/sw/bin/thunar)
+    case "$launcher" in /nix/store/*-thunar-*/bin/*) ;; *) exit 2;; esac
+    test -x "$launcher"
+    as_user systemd-run --user --collect --unit rc3-app "$launcher" 'smb://rc3share@192.0.2.1/ayusos'
+    # The real file-manager process can be the existing singleton. Require
+    # its actual UID and store executable, then separately verify visible
+    # share and copied bytes in the graphical interaction.
+    found=0
+    for _ in {1..20}; do
+      for proc in /proc/[0-9]*; do
+        test "$(stat -c %u "$proc" 2>/dev/null || true)" = "$uid" || continue
+        exe=$(readlink "$proc/exe" 2>/dev/null || true)
+        case "$exe" in /nix/store/*-thunar-*/bin/*) found=1; break;; esac
+      done
+      test "$found" = 0 || break
+      sleep 1
+    done
+    test "$found" = 1
+    echo NATIVE_ACTUAL_THUNAR_SINGLETON_READY
+  fi""")
+                raw=text.replace('rc3-share-only','rc3shareonly').encode()
             else:raw=user_home_cwd(status_desktop_launch(hp_target(raw.decode())),display=True).encode()
         # Don't run old guest-validate.sh (RC4's absent channel requirement).
         out.write_bytes(raw)
