@@ -98,7 +98,11 @@ in {
       assert f"?ip={bad}" not in result, result
       client.succeed("ss -ltn | grep -E '127.0.0.1:631|\\[::1\\]:631'")
       client.succeed("! ss -ltn | grep -E '0.0.0.0:631|\\*:631'")
-      client.succeed("lpstat -v | tee /tmp/queues; test ! -s /tmp/queues || ! grep -F 'hp:/net/' /tmp/queues")
+      # CUPS lpstat returns 1 for an empty queue list; do not treat that expected state as a failed test.
+      code, queues = client.execute("LC_ALL=C lpstat -v 2>&1")
+      print("QUEUES_AFTER_DISCOVERY", code, queues)
+      assert (code == 1 and "No destinations added." in queues) or (code == 0 and not queues.strip()), queues
+      assert "hp:/net/" not in queues, queues
       print("HP_IPP_ONLY_NATIVE_PROBE_PASS")
     '';
   };
