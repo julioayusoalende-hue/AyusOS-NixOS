@@ -1,0 +1,138 @@
+{
+  "approved": false,
+  "commit": "6f2a192fd2db6d0c068ed436a4efcc6824efbfb9",
+  "exactCandidateBuild": 53238871826,
+  "exactNativeGUI": {
+    "kde": {
+      "ISO": "fbd033b897c063fef2500c4efa61e68afab3537f351b39e269715827464a9f45",
+      "artifact": 18451716237,
+      "artifactZipSha256": "1d643b35127aaa3df55c09333334aae9255b2b178e21140051aea6ce04175a91",
+      "evidenceFileCount": 47,
+      "gates": {
+        "app:core_avatar_custom": "actual",
+        "app:custom_desktop_preferences": "actual",
+        "app:custom_wallpaper": "actual",
+        "encrypted_uefi_installed_original_trust": "actual",
+        "encrypted_uefi_live": "actual",
+        "secondary_disk_after_initial_installed_boot": "actual",
+        "sublab:actual_exact_managed_source_state_transitions": "pending",
+        "sublab:actual_final_secondary_disk_unchanged": "actual",
+        "sublab:actual_gui_confirm_booted": "actual",
+        "sublab:actual_gui_first_exact_source_transition": "actual",
+        "sublab:actual_gui_notification_dedup": "actual",
+        "sublab:actual_installed_inbound_closed_link_scoped_firewall": "pending-separate-lan-proof",
+        "sublab:actual_installed_network_print": "pending-separate-lan-proof",
+        "sublab:actual_interrupted_commit_native_recovery": "pending",
+        "sublab:actual_maintenance_lock_refuses_check": "pending",
+        "sublab:actual_manual_check_menu": "actual",
+        "sublab:actual_notification_action_consent": "actual",
+        "sublab:actual_pin_only_official_next_generation": "pending",
+        "sublab:actual_signed_index_replay_refused": "pending",
+        "sublab:actual_stateVersion_preserved": "actual",
+        "sublab:actual_transport_refused_untrusted_tls_truncated_no_mutation": "pending",
+        "sublab:actual_unavailable_power_detector_no_mutation": "pending",
+        "sublab:actual_virtual_battery_discharging": "pending",
+        "sublab:explicit_no_rc4_automatic_migration": "pending",
+        "sublab:missed_expired_edges_forward_voluntary_boot": "pending",
+        "sublab:native_avatar_preserved_after_boot": "actual",
+        "sublab:native_desktop_wallpaper_preserved_after_boot": "actual",
+        "sublab:native_existing_printer_queue_preserved_after_boot": "pending-separate-lan-proof",
+        "sublab:real_gui_accept_no_forced_reboot_protected_gc": "actual",
+        "sublab:real_gui_cancel_no_mutation": "actual",
+        "sublab:real_old_boot_mixed_source_and_packages_restored_anti_replay": "pending",
+        "sublab:real_polkit_cancel_no_mutation": "actual",
+        "sublab:signature_expiry_tamper_notification_dedup": "pending"
+      },
+      "guiConsentComplete": true,
+      "initialSourceState": {
+        "managedSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "nixpkgsSha256": "25d60eaeee4477aeeb5e7f6832d67ef32dd44598722113f0b74954b0bff5055e",
+        "sourceSha256": "1d2d69720ab5d76101be9349702b65beda99fea029789ca5a3d73e7e4c145461"
+      },
+      "job": 164935841120,
+      "lockSha256": "13a2e1a9a856248a8df4b7de7af175e46f38166f2a9c94baa559d6e64e85e862",
+      "run": 53259759805,
+      "scope": "gui-consent"
+    },
+    "xfce": {
+      "ISO": "38de0716798d0657d3a50b5226c0969a14172d1f9aebce556bf77e465f56e6e0",
+      "artifact": 18450499483,
+      "artifactZipSha256": "c30b1f13f8894d8d7e6445690c26dfcc3ee1ca9a103fb8ef3af9968264057097",
+      "evidenceFileCount": 47,
+      "gates": {
+        "app:core_avatar_custom": "actual",
+        "app:custom_desktop_preferences": "actual",
+        "app:custom_wallpaper": "actual",
+        "encrypted_uefi_installed_original_trust": "actual",
+        "encrypted_uefi_live": "actual",
+        "secondary_disk_after_initial_installed_boot": "actual",
+        "sublab:actual_exact_managed_source_state_transitions": "pending",
+        "sublab:actual_final_secondary_disk_unchanged": "actual",
+        "sublab:actual_gui_confirm_booted": "actual",
+        "sublab:actual_gui_first_exact_source_transition": "actual",
+        "sublab:actual_gui_notification_dedup": "actual",
+        "sublab:actual_installed_inbound_closed_link_scoped_firewall": "pending-separate-lan-proof",
+        "sublab:actual_installed_network_print": "pending-separate-lan-proof",
+        "sublab:actual_interrupted_commit_native_recovery": "pending",
+        "sublab:actual_maintenance_lock_refuses_check": "pending",
+        "sublab:actual_manual_check_menu": "actual",
+        "sublab:actual_notification_action_consent": "actual",
+        "sublab:actual_pin_only_official_next_generation": "pending",
+        "sublab:actual_signed_index_replay_refused": "pending",
+        "sublab:actual_stateVersion_preserved": "actual",
+        "sublab:actual_transport_refused_untrusted_tls_truncated_no_mutation": "pending",
+        "sublab:actual_unavailable_power_detector_no_mutation": "pending",
+        "sublab:actual_virtual_battery_discharging": "pending",
+        "sublab:explicit_no_rc4_automatic_migration": "pending",
+        "sublab:missed_expired_edges_forward_voluntary_boot": "pending",
+        "sublab:native_avatar_preserved_after_boot": "actual",
+        "sublab:native_desktop_wallpaper_preserved_after_boot": "actual",
+        "sublab:native_existing_printer_queue_preserved_after_boot": "pending-separate-lan-proof",
+        "sublab:real_gui_accept_no_forced_reboot_protected_gc": "actual",
+        "sublab:real_gui_cancel_no_mutation": "actual",
+        "sublab:real_old_boot_mixed_source_and_packages_restored_anti_replay": "pending",
+        "sublab:real_polkit_cancel_no_mutation": "actual",
+        "sublab:signature_expiry_tamper_notification_dedup": "pending"
+      },
+      "guiConsentComplete": true,
+      "initialSourceState": {
+        "managedSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "nixpkgsSha256": "25d60eaeee4477aeeb5e7f6832d67ef32dd44598722113f0b74954b0bff5055e",
+        "sourceSha256": "1d2d69720ab5d76101be9349702b65beda99fea029789ca5a3d73e7e4c145461"
+      },
+      "job": 164937259462,
+      "lockSha256": "13a2e1a9a856248a8df4b7de7af175e46f38166f2a9c94baa559d6e64e85e862",
+      "run": 53260199794,
+      "scope": "gui-consent"
+    }
+  },
+  "limitations": [
+    "Physical GPU animation, physical printers and scanners not validated; virtual lab evidence only.",
+    "Independent major-release/project-code migration and autonomous signer not deployed.",
+    "Initial production index is separately signed; synthetic trust used for actual update transaction tests.",
+    "No automatic RC4 migration validation; fresh installation recommended."
+  ],
+  "priorUnchangedCodeRegression": {
+    "apps": {
+      "KDE": 18434153489,
+      "XFCE": 18434691121,
+      "scope": "Native application flows, with documented OCR false negative in Bazaar removal marker; verified actual screenshot and both scope absence."
+    },
+    "backend": {
+      "KDE": 18433613622,
+      "XFCE": 18433082592,
+      "run": 53216078731,
+      "scope": "Signed file/pin/package transitions, voluntary boot and recovery, rejection/tamper/replay/GC/power protections"
+    },
+    "lan": {
+      "KDE": 18438979879,
+      "XFCE": 18439179070,
+      "run": 53232249563,
+      "scope": "Virtual dual-stack IPP discovery and manual printer, SMB transfer, firewall and persistence"
+    },
+    "productDifference": "Only security.polkit.enablePkexecWrapper=true and explanatory comment in modules/common.nix. Prior test evidence applies to unchanged paths; not the replacement ISO bytes.",
+    "source": "67afa0494dbf0a6a847c40e97708613908d643fa"
+  },
+  "purpose": "download-only",
+  "tree": "6aca8b20d874c6876ec1c67d287a18461235046c"
+}

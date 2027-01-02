@@ -1,0 +1,3 @@
+Exact source: https://github.com/julioayusoalende-hue/AyusOS-NixOS/tree/6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+Tree: 6aca8b20d874c6876ec1c67d287a18461235046c
+Publication authenticates the downloads only; update approval is separate.

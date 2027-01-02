@@ -1,0 +1,173 @@
+{
+  "approved": false,
+  "channel": "STABLE",
+  "commit": "6f2a192fd2db6d0c068ed436a4efcc6824efbfb9",
+  "experimental": false,
+  "images": {
+    "kde": {
+      "bytes": 5353463808,
+      "checksum": {
+        "bytes": 98,
+        "name": "AyusOS-NixOS-1.0-STABLE-kde.iso.sha256",
+        "sha256": "a354ca4e8261ec8d5c88edae01dee979e48f6f297a41f270aa765e7169a704e9"
+      },
+      "name": "AyusOS-NixOS-1.0-STABLE-kde.iso",
+      "originalArtifactId": 18441508831,
+      "originalBuildRun": 53238871826,
+      "originalZipSha256": "3ae8319a1eaee502b839e0753a9f985f83c1c1b4f545eb5ea463c7923ebb12eb",
+      "parts": [
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-1.0-STABLE-kde.iso.part-00",
+          "sha256": "adea08873ffc976b04d0de38194a68a9a63fbadb11cbd274a2a5544c5dba251f"
+        },
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-1.0-STABLE-kde.iso.part-01",
+          "sha256": "49ee1af41c67a04723b74129c0df21bd6dd3f1703bceea74bf40b397a8eb24d4"
+        },
+        {
+          "bytes": 1753463808,
+          "name": "AyusOS-NixOS-1.0-STABLE-kde.iso.part-02",
+          "sha256": "e6e685e6e6056b9f66045fd73ecf044314b318689df2ce5a266b258ca5b3f957"
+        }
+      ],
+      "sha256": "fbd033b897c063fef2500c4efa61e68afab3537f351b39e269715827464a9f45"
+    },
+    "xfce": {
+      "bytes": 4538419200,
+      "checksum": {
+        "bytes": 99,
+        "name": "AyusOS-NixOS-1.0-STABLE-xfce.iso.sha256",
+        "sha256": "f92b88475ccf29a3c79b2a366bc34d1133dee762212f6ed98a94a588677de2e8"
+      },
+      "name": "AyusOS-NixOS-1.0-STABLE-xfce.iso",
+      "originalArtifactId": 18441957315,
+      "originalBuildRun": 53238871826,
+      "originalZipSha256": "e288e3645a3db15c36ef33c37ea5b49b1004c8b90e23b11d0473624b945f19c1",
+      "parts": [
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-1.0-STABLE-xfce.iso.part-00",
+          "sha256": "6bc6428fc8fb75cb246d4ef54b9bbefc767a972ff8150de0fb6c85bcea3cc019"
+        },
+        {
+          "bytes": 1800000000,
+          "name": "AyusOS-NixOS-1.0-STABLE-xfce.iso.part-01",
+          "sha256": "3a3b299ec132e1d7dc105a523564434c7d34f9ffc78bd04fae603b26da7858b9"
+        },
+        {
+          "bytes": 938419200,
+          "name": "AyusOS-NixOS-1.0-STABLE-xfce.iso.part-02",
+          "sha256": "ffe41185a08f1aaf39a8ac11a23aadd73f8c18e65e8a4cbcc3ce6c23e48d7bd5"
+        }
+      ],
+      "sha256": "38de0716798d0657d3a50b5226c0969a14172d1f9aebce556bf77e465f56e6e0"
+    }
+  },
+  "originalBuildRun": 53238871826,
+  "publicKeyDerSha256": "04a329d743c3a833f8e17495f1fb5563b351a679b8011810a35e026945f793d8",
+  "publicKeySha256": "f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c",
+  "purpose": "download-only",
+  "releaseQualified": true,
+  "schema": "ayusos.nixos.download-manifest.v1",
+  "source": [
+    {
+      "bytes": 24745397,
+      "name": "AyusOS-NixOS-1.0-STABLE-source.tar.gz",
+      "sha256": "2c9144badf23a91ba078c16c3d9f9c5959dec2141f0638bd0c78b354ccb95c38"
+    },
+    {
+      "bytes": 625,
+      "name": "AyusOS-NixOS-PUBLIC-KEY.pem",
+      "sha256": "f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c"
+    },
+    {
+      "bytes": 41,
+      "name": "COMMIT",
+      "sha256": "88f74e14504af1c062c88f6b3a80b1174de113ff1c416d172b4d24403c4c2112"
+    },
+    {
+      "bytes": 35149,
+      "name": "LICENSE",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "bytes": 152,
+      "name": "PUBLIC-KEY-FINGERPRINTS.txt",
+      "sha256": "914e8d0a2c6b678c85fc7699897bf89b386112c866a72d86e76ac54932bc38e9"
+    },
+    {
+      "bytes": 7624,
+      "name": "QA-SUMMARY.json",
+      "sha256": "105015fef289e2740f45ec76cebab8ee9c05f66581ad464581d560f5ef78b3fd"
+    },
+    {
+      "bytes": 52,
+      "name": "SOURCE-NAR",
+      "sha256": "2851815c8bde7bd7e742d82293ad9b6e2cb867e2a041810d32c0da9930941013"
+    },
+    {
+      "bytes": 235,
+      "name": "SOURCE.txt",
+      "sha256": "7ddf8c12257de6285bb9af507894fa87c6286447d73fc1c6bc0831faad8256e4"
+    },
+    {
+      "bytes": 4468,
+      "name": "THIRD_PARTY_NOTICES.md",
+      "sha256": "bcd2eaf3f0b6fd14884b64f88af0b4c6d0d22a987df435204031c588031d7cca"
+    },
+    {
+      "bytes": 1149,
+      "name": "flake.lock",
+      "sha256": "13a2e1a9a856248a8df4b7de7af175e46f38166f2a9c94baa559d6e64e85e862"
+    },
+    {
+      "bytes": 3,
+      "name": "managed-packages.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "bytes": 109,
+      "name": "release-identity.json",
+      "sha256": "f802d247902832f2370470573999a4e0e602d032bcafd7ade5ca98fc12af5d2e"
+    },
+    {
+      "bytes": 340,
+      "name": "stable-channel.json",
+      "sha256": "7918e0ce74e879a6526d65c983371e8c64066b4e7deedc6650c9ffe45ac4086f"
+    },
+    {
+      "bytes": 5729,
+      "name": "stable-source-paths.json",
+      "sha256": "a3690fb250b651b71dcfec0697e16c6e8f1c2642f28233d306cc6496442d9a76"
+    }
+  ],
+  "sourceNar": "sha256-V9bOTWhtIH3YZXpNCANvDzN+jTFrQuoVZezRYnX2bXM=",
+  "tree": "6aca8b20d874c6876ec1c67d287a18461235046c",
+  "unverifiedGates": [
+    {
+      "edition": "kde",
+      "gate": "physical-hardware-accelerated-plasma-animations"
+    },
+    {
+      "edition": "both",
+      "gate": "physical-printer-scanner"
+    },
+    {
+      "edition": "both",
+      "gate": "arbitrary-project-code-major-migration-and-autonomous-signer-not-deployed"
+    }
+  ],
+  "updateChannel": "STABLE",
+  "validation": {
+    "downloadStaging": 53265800225,
+    "exactNativeGUI": {
+      "kde": 53259759805,
+      "xfce": 53260199794
+    },
+    "priorSource": "67afa0494dbf0a6a847c40e97708613908d643fa",
+    "priorUnchangedBackend": 53216078731,
+    "priorUnchangedLAN": 53232249563
+  }
+}
