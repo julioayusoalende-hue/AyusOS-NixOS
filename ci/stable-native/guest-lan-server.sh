@@ -87,7 +87,7 @@ dbus-daemon --config-file=/etc/dbus-1/system.conf --address="$DBUS_SYSTEM_BUS_AD
 test -S /run/dbus/system_bus_socket
 busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Avahi | grep -qx 'b false'
 phase=private-avahi-start
-avahi-daemon --no-drop-root --no-chroot --no-rlimits -f "$w/avahi.conf" >"$w/avahi.log" 2>&1 &
+avahi-daemon --no-drop-root --no-rlimits -f "$w/avahi.conf" >"$w/avahi.log" 2>&1 &
 avpid=$!
 for i in $(seq 1 40); do
   if busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Avahi | grep -qx 'b true' &&
