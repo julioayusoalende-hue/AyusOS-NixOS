@@ -13,6 +13,50 @@ let
         --replace-fail "'ip', '-j', '-4', 'route'" "'${lib.getExe' pkgs.iproute2 "ip"}', '-j', '-4', 'route'"
     '';
   });
+  # Invoke the exact shipped Qt wizard, not a mock of the discovery logic.
+  guiPython = pkgs.python3.withPackages (ps: with ps; [
+    dbus pillow pygobject3 reportlab usbutils dbus-python distro pyqt5 pyqt5-sip
+  ]);
+  guiTest = pkgs.writeText "hp-setup-native-test.py" ''
+    import os, sys
+    from PyQt5.QtWidgets import QApplication
+    from ui5.setupdialog import SetupDialog, PAGE_DISCOVERY, PAGE_DEVICES
+    assert os.getuid() == 1234
+    ip, bad = sys.argv[1:3]
+    app = QApplication(["hp-setup-native-test"])
+    dlg = SetupDialog(None, "", 1, None, False)
+    dlg.show()
+    app.processEvents()
+    assert dlg.StackedWidget.currentIndex() == PAGE_DISCOVERY
+    assert dlg.NetworkRadioButton.isEnabled()
+    dlg.NetworkRadioButton.click()
+    assert dlg.bus == "net" and not dlg.ManualGroupBox.isChecked()
+    assert dlg.NetworkDiscoveryMethodComboBox.currentIndex() == 0
+    dlg.NextButton.click()
+    app.processEvents()
+    assert dlg.StackedWidget.currentIndex() == PAGE_DEVICES
+    table = dlg.DevicesTableWidget
+    assert table.rowCount() == 1 and table.columnCount() == 4
+    uri = table.item(0, 3).text()
+    assert uri == f"hp:/net/DeskJet_2700_series?ip={ip}", uri
+    assert table.item(0, 1).text() == ip and bad not in uri
+    assert dlg.NextButton.isEnabled() and "1 device found" in dlg.DevicesFoundLabel.text()
+    print("HP_QT_WIZARD_SUCCESS", uri, dlg.DevicesFoundLabel.text(), flush=True)
+    dlg.CancelButton.click()
+    app.processEvents()
+    assert not dlg.isVisible()
+    print("HP_QT_WIZARD_CANCEL_PASS", flush=True)
+  '';
+  guiRunner = pkgs.writeShellScriptBin "hp-native-gui-test" ''
+    set -eu
+    platform=$(${pkgs.findutils}/bin/find ${pkgs.qt5.qtbase} -name libqoffscreen.so -print -quit)
+    test -n "$platform"
+    export QT_QPA_PLATFORM=offscreen
+    export QT_QPA_PLATFORM_PLUGIN_PATH="$(dirname "$platform")"
+    export PYTHONPATH="${hp}/share/hplip:${hp}/${pkgs.python3.sitePackages}"
+    cd ${hp}/share/hplip
+    exec ${pkgs.coreutils}/bin/timeout 60 ${pkgs.dbus}/bin/dbus-run-session -- ${guiPython}/bin/python ${guiTest} "$@"
+  '';
   # The IEEE 1284 MFG is separate from MDL. The exact upstream models.dat
   # keys this printer as [deskjet_2700_series], not [hp_deskjet_2700_series].
   deviceID = "MFG:Hewlett-Packard;MDL:DeskJet 2700 series;CLS:PRINTER;CMD:PCL3GUI;";
@@ -41,7 +85,7 @@ in {
         imports = [ ../../modules/peripherals.nix ];
         services.printing.drivers = lib.mkForce [ hp ];
         hardware.sane.extraBackends = lib.mkForce [ hp pkgs.sane-airscan ];
-        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp pkgs.util-linux ];
+        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp pkgs.util-linux guiRunner ];
         users.users.hptest = { isNormalUser = true; createHome = true; uid = 1234; };
         networking.firewall.enable = true;
         virtualisation.memorySize = 2048;
@@ -96,6 +140,9 @@ in {
       print(result)
       assert f"hp:/net/DeskJet_2700_series?ip={ip}" in result, result
       assert f"?ip={bad}" not in result, result
+      gui = client.succeed(f"runuser -u hptest -- env HOME=/home/hptest LC_ALL=C hp-native-gui-test {ip} {bad}")
+      print(gui)
+      assert "HP_QT_WIZARD_SUCCESS" in gui and "HP_QT_WIZARD_CANCEL_PASS" in gui, gui
       client.succeed("ss -ltn | grep -E '127.0.0.1:631|\\[::1\\]:631'")
       client.succeed("! ss -ltn | grep -E '0.0.0.0:631|\\*:631'")
       # CUPS lpstat returns 1 for an empty queue list; do not treat that expected state as a failed test.
