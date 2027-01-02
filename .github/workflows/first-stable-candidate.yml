@@ -1,0 +1,144 @@
+# INERT: do not activate without root review, exact remote source and budget gate.
+name: First stable 1.0 unsigned candidate ISOs (authenticated GUI correction)
+on:
+  push:
+    branches: [ci/first-stable-authfix-6f2a192-candidate]
+permissions:
+  contents: read
+concurrency:
+  group: first-stable-authfix-6f2a192-candidate
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/first-stable-authfix-6f2a192-candidate' && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, xfce]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      EDITION: ${{ matrix.desktop }}
+      SOURCE_SHA: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+      SOURCE_TREE: 6aca8b20d874c6876ec1c67d287a18461235046c
+      EXPECTED_SOURCE_NAR: sha256-V9bOTWhtIH3YZXpNCANvDzN+jTFrQuoVZezRYnX2bXM=
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: orchestration
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require only this isolated workflow, parent exact audited product
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git -C orchestration rev-parse HEAD^)" = "$SOURCE_SHA"
+          test "$(git -C orchestration rev-parse HEAD^{commit})" = "$GITHUB_SHA"
+          mapfile -t active < <(find orchestration/.github/workflows -maxdepth 1 -type f | sort)
+          test "${#active[@]}" -eq 1
+          test "${active[0]}" = orchestration/.github/workflows/first-stable-candidate.yml
+          if git -C orchestration diff --name-only HEAD^ HEAD | grep -Ev '^\.github/workflows/(build|first-stable-candidate)\.yml$'; then exit 1; fi
+          test ! -e orchestration/.github/workflows/build.yml
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6f2a192fd2db6d0c068ed436a4efcc6824efbfb9
+          path: source
+          persist-credentials: false
+      - name: Verify source identity and trust before expensive build
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          test -z "$(git -C source status --porcelain --untracked-files=all)"
+          jq -e '.product=="AyusOS-NixOS" and .id=="1.0-STABLE" and .kind=="stable" and .nixosRelease=="26.11" and .updateChannel=="STABLE"' source/config/release-identity.json
+          jq -e '.schemaVersion==4 and .channel=="STABLE" and .autoApply==true and .minSequence==1 and .minEdgeSequence==1 and .url=="https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-NixOS/stable-channel"' source/config/stable-channel.json
+          test "$(cat source/config/testing-channel.json)" = null
+          printf '%s  %s\n' f579f2fa2654ce407f9882cff557bc27b98ddb8e6fc35049f16034a56806cc0c source/config/stable-public.pem | sha256sum -c
+          test "$(jq -r '.nodes.nixpkgs.locked.rev' source/flake.lock)" = c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684
+          printf '%s  %s\n' 13a2e1a9a856248a8df4b7de7af175e46f38166f2a9c94baa559d6e64e85e862 source/flake.lock | sha256sum -c
+          printf '%s  %s\n' 7918e0ce74e879a6526d65c983371e8c64066b4e7deedc6650c9ffe45ac4086f source/config/stable-channel.json | sha256sum -c
+          printf '%s  %s\n' 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 source/config/managed-packages.json | sha256sum -c
+          # Actual ephemeral runner only; reclaim only specifically reviewed tool caches if needed.
+          before=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          if (( before < 35 * 1024**3 )); then
+            for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc; do
+              if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(realpath "$path")" = "$path" ]; then sudo rm -rf -- "$path"; fi
+            done
+          fi
+          test "$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')" -ge "$((28 * 1024**3))"
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Evaluate exact audited source and build exactly one ISO
+        working-directory: source
+        run: |
+          set -euo pipefail
+          nix flake metadata --json --no-write-lock-file . > "$RUNNER_TEMP/exact-source-$EDITION.json"
+          jq -e --arg rev "$SOURCE_SHA" --arg nar "$EXPECTED_SOURCE_NAR" '.locked.rev==$rev and .locked.narHash==$nar' "$RUNNER_TEMP/exact-source-$EDITION.json"
+          nix flake check --no-build --no-write-lock-file
+          # Verify stock wrapper on BOTH installed and live profiles, never
+          # replace it with a fixture and never authorize apply/confirm implicitly.
+          test "$(nix eval --json ".#nixosConfigurations.ayusos-$EDITION.config.security.polkit.enablePkexecWrapper" --no-write-lock-file)" = true
+          nix eval --impure --json --expr '
+            let f = builtins.getFlake (toString ./.);
+                desktop = builtins.getEnv "EDITION";
+                system = f.inputs.nixpkgs.lib.nixosSystem {
+                  system = "x86_64-linux";
+                  modules = [
+                    (./modules + "/${desktop}.nix") ./modules/maintenance.nix
+                    { system.stateVersion = "26.11";
+                      boot.loader.grub = { enable = true; efiSupport = true; device = "nodev"; };
+                      fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
+                      fileSystems."/" = { device = "/dev/disk/by-label/ayusos-test"; fsType = "btrfs"; };
+                      fileSystems."/home" = { device = "/dev/disk/by-label/ayusos-test"; fsType = "btrfs"; options = [ "subvol=@home" ]; };
+                      ayusos.maintenance.enable = true; }
+                  ];
+                };
+                cfg = system.config;
+            in { polkit = cfg.security.polkit.enable;
+                 wrapper = cfg.security.polkit.enablePkexecWrapper;
+                 stockWrapper = cfg.security.wrappers ? pkexec;
+                 setuid = cfg.security.wrappers.pkexec.setuid;
+                 owner = cfg.security.wrappers.pkexec.owner;
+                 admins = cfg.security.polkit.adminIdentities; }
+          ' | tee "$RUNNER_TEMP/auth-wrapper-$EDITION.json" | jq -e '.polkit and .wrapper and .stockWrapper and .setuid and .owner=="root" and .admins==["unix-group:wheel"]'
+          # Verify both names before the heavy build. Pinned upstream ISO
+          # module uses image.baseName, despite the product's image.fileName.
+          upstream_base=$(nix eval --raw ".#nixosConfigurations.ayusos-$EDITION.config.image.baseName" --no-write-lock-file)
+          test "$upstream_base" = "nixos-ayusos-$EDITION-26.11.20261228.c0e0185-x86_64-linux"
+          canonical="AyusOS-NixOS-1.0-STABLE-$EDITION.iso"
+          test "$(nix eval --raw ".#nixosConfigurations.ayusos-$EDITION.config.image.fileName" --no-write-lock-file)" = "$canonical"
+          nix build ".#iso-$EDITION" --no-write-lock-file --print-build-logs --out-link "$RUNNER_TEMP/result-$EDITION"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          mapfile -t images < <(find -L "$RUNNER_TEMP/result-$EDITION" -type f -name '*.iso' | sort)
+          test "${#images[@]}" -eq 1
+          test "$(basename "${images[0]}")" = "$upstream_base.iso"
+          artifact="$RUNNER_TEMP/candidate-$EDITION"
+          mkdir -m700 -p "$artifact/metadata"
+          cp --reflink=auto "${images[0]}" "$artifact/$canonical"
+          cmp "${images[0]}" "$artifact/$canonical"
+          printf 'ACTUAL_NIX_FILENAME=%s CANONICAL_CUSTODY_FILENAME=%s\n' "$upstream_base.iso" "$canonical"
+          printf '%s\n' "$SOURCE_SHA" > "$artifact/metadata/COMMIT"
+          printf '%s\n' "$SOURCE_TREE" > "$artifact/metadata/TREE"
+          printf '%s\n' "$GITHUB_SHA" > "$artifact/metadata/BUILD_WORKFLOW_COMMIT"
+          printf '%s\n' "$GITHUB_RUN_ID" > "$artifact/metadata/BUILD_RUN"
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$artifact/metadata/BUILD_ATTEMPT"
+          printf '%s\n' 'UNSIGNED_CANDIDATE_NOT_APPROVED_NOT_RELEASE' > "$artifact/metadata/STATUS"
+          cp flake.lock "$artifact/metadata/"
+          cp config/{managed-packages,release-identity,stable-channel,stable-source-paths}.json "$artifact/metadata/"
+          cp config/stable-public.pem "$artifact/metadata/"
+          jq -er '.locked.narHash' "$RUNNER_TEMP/exact-source-$EDITION.json" > "$artifact/metadata/SOURCE_NAR"
+          printf '%s\n' "$canonical" > "$artifact/metadata/ISO_FILENAME"
+          stat -c '%s' "$artifact/$canonical" > "$artifact/metadata/SIZE"
+          (cd "$artifact"; sha256sum -- *.iso > metadata/SHA256SUMS)
+          cp --dereference "$artifact/metadata/SHA256SUMS" "$RUNNER_TEMP/iso-$EDITION.sha256"
+          cat "$artifact/metadata/SHA256SUMS"
+      - name: Upload exact candidate bytes (not release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ayusos-first-stable-6f2a192-${{ matrix.desktop }}-UNSIGNED-CANDIDATE
+          path: ${{ runner.temp }}/candidate-${{ matrix.desktop }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: false
