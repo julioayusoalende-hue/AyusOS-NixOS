@@ -29,6 +29,16 @@ def transform(text):
     text=one(text,marker,marker+"\n        if getattr(self,'native_network_tap',False):\n            if mode!='installed' or not online: raise ValueError('isolated TAP only during installed online test')\n            cmd += ['-netdev','tap,id=aynet,ifname=aynat-tap,script=no,downscript=no','-device','virtio-net-pci,id=aynic,netdev=aynet,mac=52:54:00:ab:cd:02']")
     text=one(text,"        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)",
         "        if getattr(self,'native_battery_table',None):\n            table=Path(self.native_battery_table).resolve(strict=True)\n            if mode!='installed' or self.firmware!='uefi' or not table.is_file() or self.work.parent not in table.parents or table.name!='native-battery.aml': raise ValueError('invalid synthetic ACPI battery')\n            cmd += ['-acpitable',f'file={table}']\n        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)")
+    # Optional accelerated display is exclusively a diagnostic on an
+    # already installed KDE guest; no host ACL/driver/settings changes.
+    marker="        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)"
+    text=one(text,marker,'''        if getattr(self,'native_kwin_rendernode',None):
+            node=Path(self.native_kwin_rendernode)
+            if mode!='installed' or online or self.desktop!='kde' or not re.fullmatch(r'/dev/dri/renderD[0-9]+',str(node)) or node.resolve()!=node or not stat.S_ISCHR(node.stat().st_mode) or not os.access(node,os.R_OK|os.W_OK):raise ValueError('invalid native render node')
+            if cmd.count('virtio-vga')!=1 or cmd.count('none')!=1:raise ValueError('unexpected render command')
+            cmd[cmd.index('virtio-vga')]='virtio-vga-gl'
+            cmd[cmd.index('none')]='egl-headless,rendernode='+str(node)
+        self.proc=subprocess.Popen(cmd,stdout=qlog,stderr=subprocess.STDOUT,start_new_session=True)''')
     # Actual product installs UEFI only. Encryption optional on UEFI.
     text=indent(text,"        cipher=lab.wait_text(", "        self.next('partition-to-summary')","        if lab.encrypted:\n")
     text=indent(text,"        lab.wait_text(r'please enter passphrase", "        lab.wait_text(r'rc3test|rc3 test", "        if lab.encrypted:\n")
@@ -154,6 +164,20 @@ def status_desktop_launch(text):
 """
     return one(text,'case "$phase" in\n','case "$phase" in\n'+phase)
 
+def renderer_scope(text):
+    phase=r"""kwin-renderer)
+  test "$de" = kde
+  sid=$(loginctl show-user "$uid" -p Display --value)
+  test -n "$sid"
+  test "$(loginctl show-session "$sid" -p User --value)" = "$uid"
+  test "$(loginctl show-session "$sid" -p Active --value)" = yes
+  test "$(loginctl show-session "$sid" -p Remote --value)" = no
+  test "$(loginctl show-session "$sid" -p Type --value)" = wayland
+  as_user "$python" /mnt/guest/kwin-renderer-probe.py
+  ;;
+"""
+    return one(text,'case "$phase" in\n','case "$phase" in\n'+phase)
+
 def user_home_cwd(text, display=False):
     # runuser without a login shell inherits root's CWD (/root). Even
     # absolute input files may fail when wrapped GUI tools call cd "$PWD".
@@ -182,7 +206,7 @@ def main(src,dest,source_commit='66d74ed46fc9a967df3224240269f98eef7e673b'):
             if name.endswith('rc3_apps.sh'):
                 raw=raw.replace(b'@10.0.2.2/ayusos',b'@192.0.2.1/ayusos')
                 raw=user_home_cwd(raw.decode()).encode()
-            else:raw=user_home_cwd(status_desktop_launch(hp_target(raw.decode())),display=True).encode()
+            else:raw=user_home_cwd(renderer_scope(status_desktop_launch(hp_target(raw.decode()))),display=True).encode()
         # Don't run old guest-validate.sh (RC4's absent channel requirement).
         out.write_bytes(raw)
 if __name__=='__main__':main(*sys.argv[1:])

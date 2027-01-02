@@ -15,7 +15,7 @@ def main():
         p.add_argument('--'+name,required=True)
     p.add_argument('--signed-sublab',action='store_true')
     p.add_argument('--full-gate',action='store_true')
-    p.add_argument('--diagnostic-scope',choices=('full','signed-core','signed-backend','gui-consent','gui','lan'),default='full')
+    p.add_argument('--diagnostic-scope',choices=('full','signed-core','signed-backend','gui-consent','gui','lan','kwin-renderer'),default='full')
     a=p.parse_args()
     if a.profile not in ('kde','xfce') or a.lane!='first-stable':raise ValueError('baseline first stable only')
     if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise ValueError('disposable hosted runner only')
@@ -24,7 +24,9 @@ def main():
         if not out.is_dir() or any(out.iterdir()):raise ValueError('nonempty output')
     else:out.mkdir(mode=0o700,parents=True)
     if a.full_gate and not a.signed_sublab:raise ValueError('full gate requires native signed sublab')
-    if a.diagnostic_scope!='full' and (not a.signed_sublab or a.full_gate):raise ValueError('separate lane cannot issue full report')
+    if a.diagnostic_scope=='kwin-renderer':
+        if a.profile!='kde' or a.signed_sublab or a.full_gate:raise ValueError('KDE renderer read-only diagnostic only')
+    elif a.diagnostic_scope!='full' and (not a.signed_sublab or a.full_gate):raise ValueError('separate lane cannot issue full report')
     source=Path(a.source).resolve();iso=Path(a.iso).resolve()
     remote_source_commit=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
     if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()!='ec861e110633bdf9319ceb9c25671a51bd6a061e':
@@ -60,6 +62,7 @@ def main():
         shutil.copyfile(h/'flatpak-runtime.py',gen/'guest-tools/flatpak-runtime.py')
         if a.diagnostic_scope=='lan':
             for name in ('guest-lan.sh','guest-lan-server.sh'):shutil.copyfile(h/name,gen/'guest-tools'/name)
+    if a.diagnostic_scope=='kwin-renderer':shutil.copyfile(h/'kwin-renderer-probe.py',gen/'guest-tools/kwin-renderer-probe.py')
     tools=out/'tools.iso'
     subprocess.run(['xorriso','-as','mkisofs','-r','-J','-V','RC3LAB','-o',str(tools),str(gen/'guest-tools')],check=True)
     sys.path.insert(0,str(gen))
@@ -113,6 +116,31 @@ def main():
                 'NATIVE_ACTUAL_MANAGED_CATALOGUE_AND_STABLE_TRUST_PASS',
                 'NATIVE_OFFLINE_REAL_DESKTOP_AND_ORIGINAL_CHANNEL_TIMER_PASS'])
             lab.gui();lab.screen(f'{label}-first-offline-desktop')
+            if a.diagnostic_scope=='kwin-renderer':
+                from kwin_renderer_scope import observe, host_rendernode
+                evidence={'scope':'kwin-renderer','status':'DIAGNOSTIC_ONLY_NOT_RELEASE','source':remote_source_commit,'artifactSha256':a.artifact_sha,'baseline':observe(lab,TOOLS_MOUNT)}
+                path=out/'kwin-renderer.json'
+                def persist():
+                    path.write_text(json.dumps(evidence,sort_keys=True,indent=2)+'\n')
+                    report['observations']['kwin-renderer']={'sha256':sha(path)};save()
+                persist()
+                node,reason=host_rendernode()
+                evidence['accelerationPreflight']=reason;persist()
+                lab.shutdown_guest(timeout=150);lab.verify_secondary('renderer-baseline')
+                if node is not None and evidence['baseline'].get('verdict')=='SOFTWARE_LIKELY':
+                    try:
+                        lab.native_kwin_rendernode=node
+                        lab.start('installed',online=False);ui.unlock_and_login();lab.enter_root_tty(installed=True)
+                        phase(lab,'uefi-renderer-accelerated',fw,variant,'installed',['NATIVE_UEFI_LUKS2_BTRFS_GRUB_PASS','NATIVE_READONLY_STORE_INSTALL_WRITABLE_SECURE_CONFIG_PASS','NATIVE_ACTUAL_MANAGED_CATALOGUE_AND_STABLE_TRUST_PASS','NATIVE_OFFLINE_REAL_DESKTOP_AND_ORIGINAL_CHANNEL_TIMER_PASS'])
+                        lab.gui();evidence['accelerated']=observe(lab,TOOLS_MOUNT);persist()
+                        lab.shutdown_guest(timeout=150);lab.verify_secondary('renderer-accelerated')
+                    except Exception as e:
+                        evidence['accelerated']={'verdict':'INCOMPLETE','reason':type(e).__name__};persist()
+                        if lab.proc is not None:lab.stop(force=True)
+                    finally:lab.native_kwin_rendernode=None
+                elif node is not None:evidence['accelerationPreflight']='not-needed-baseline-not-software';persist()
+                report['observations'][label+'-secondary-final']=dict(sha256=lab.verify_secondary('renderer-final'));save()
+                continue
             qa=None
             if variant=='encrypted' and a.signed_sublab:
                 import importlib.util
