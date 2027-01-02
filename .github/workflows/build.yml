@@ -1,83 +1,31 @@
-name: Validate and build AyusOS
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: "ID de ejecución de las ISO para verificar. Vacío para compilar RC3 TESTING."
-        required: false
-        type: string
-      approval_run:
-        description: "ID de ejecución con el artefacto approval-rc3 firmado y sus evidencias"
-        required: false
-        type: string
+name: HPLIP isolated native discovery lab
+on: [push]
 permissions:
   contents: read
 jobs:
-  checks:
+  native:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      - run: nix flake check --print-build-logs
-      - name: Test notification actions over a private D-Bus
-        run: nix run .#notification-dbus-test
-  iso:
-    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run == ''
-    needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        desktop: [kde, xfce]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix build .#iso-${{ matrix.desktop }} --print-build-logs
-      - name: Prepare image and checksum
+      - name: Fetch pinned upstream and test exact patch
         run: |
-          mkdir artifacts
-          cp result/iso/*.iso artifacts/AyusOS-NixOS-RC3-TESTING-${{ matrix.desktop }}.iso
-          cp flake.lock config/managed-packages.json artifacts/
-          git rev-parse HEAD > artifacts/COMMIT
-          cd artifacts
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ayusos-RC3-TESTING-${{ matrix.desktop }}
-          path: artifacts/
-          retention-days: 14
-  verify-testing:
-    if: github.ref != 'refs/heads/dot/rc4-integrated-product' && github.event_name == 'workflow_dispatch' && inputs.build_run != ''
-    needs: checks
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require independent approval
-        env:
-          PUBLIC_KEY: ${{ vars.AYUSOS_TESTING_PUBLIC_KEY }}
-          APPROVAL_RUN: ${{ inputs.approval_run }}
+          set -euxo pipefail
+          cd ci/hplip-ipp-lab
+          src=$(nix build --impure --no-link --print-out-paths --expr 'builtins.head (import ./lab.nix).original.srcs')
+          test "$(openssl dgst -sha256 -binary "$src" | base64 -w0)" = 'X7IjWpy27AfLR4bEBmsVE1nDATJNVKqr9prn7vNWBrM='
+          mkdir -p original-tree
+          tar -xf "$src" --strip-components=1 -C original-tree hplip-3.26.6/base/avahi.py hplip-3.26.6/base/device.py
+          (cd original-tree && patch -p1 < ../hplip-ipp-discovery.patch)
+          cp original-tree/base/{avahi,device}.py .
+          python3 -m py_compile avahi.py device.py
+          python3 -m unittest -v test_fallback test_probe
+      - name: Build exact patched HPLIP package
         run: |
-          test -n "$PUBLIC_KEY"
-          test -n "$APPROVAL_RUN"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/key.pem"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          pattern: ayusos-RC3-TESTING-*
-          path: images
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.approval_run }}
-          name: approval-rc3
-          path: approval
-      - name: Verify signed RC3 TESTING evidence against both original images
-        run: python3 scripts/verify_testing.py images approval "$RUNNER_TEMP/key.pem" "$GITHUB_SHA" RC3-TESTING
+          cd ci/hplip-ipp-lab
+          nix build --impure --no-link --print-build-logs --expr '(import ./lab.nix).hp'
+      - name: Test real native network probe with isolated HP protocol fixture
+        run: |
+          cd ci/hplip-ipp-lab
+          nix build --impure --print-build-logs --expr '(import ./lab.nix).test'

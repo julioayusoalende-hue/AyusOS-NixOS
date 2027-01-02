@@ -1,0 +1,94 @@
+# Isolated test laboratory; never imported by the released product.
+let
+  flake = builtins.getFlake (toString ../..);
+  pkgs = import flake.inputs.nixpkgs { system = "x86_64-linux"; };
+  inherit (pkgs) lib;
+  original = pkgs.hplip.override { withPlugin = false; withQt5 = true; };
+  hp = original.overrideAttrs (old: {
+    patches = (old.patches or []) ++ [ ./hplip-ipp-discovery.patch ];
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace base/avahi.py \
+        --replace-fail "'avahi-browse', '-kprt', service" "'${lib.getExe' pkgs.avahi "avahi-browse"}', '-kprt', service" \
+        --replace-fail "'ip', '-j', '-4', 'route'" "'${lib.getExe' pkgs.iproute2 "ip"}', '-j', '-4', 'route'"
+    '';
+  });
+  deviceID = "MFG:Hewlett-Packard;MDL:HP DeskJet 2700 series;CLS:PRINTER;CMD:PCL3GUI;";
+  oid = ".1.3.6.1.4.1.11.2.3.9.1.1.7.0";
+  snmpFixture = pkgs.writeShellScript "hp-snmp-fixture" ''
+    case "$1:$2" in
+      "-g:${oid}") printf '%s\n' '${oid}' string '${deviceID}' ;;
+      *) exit 0 ;;
+    esac
+  '';
+  advertise = name: ty: ''
+    <?xml version="1.0" standalone='no'?>
+    <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+    <service-group><name>${name}</name><service>
+    <type>_ipp._tcp</type><port>631</port>
+    <txt-record>ty=${ty}</txt-record><txt-record>rp=ipp/print</txt-record>
+    <txt-record>pdl=application/pdf,image/urf</txt-record>
+    </service></service-group>
+  '';
+in {
+  inherit original hp;
+  test = pkgs.testers.runNixOSTest {
+    name = "ayusos-hplip-ipp-discovery";
+    nodes = {
+      client = { lib, ... }: {
+        imports = [ ../../modules/peripherals.nix ];
+        services.printing.drivers = lib.mkForce [ hp ];
+        hardware.sane.extraBackends = lib.mkForce [ hp pkgs.sane-airscan ];
+        environment.systemPackages = [ hp pkgs.iproute2 pkgs.net-snmp ];
+        networking.firewall.enable = true;
+        virtualisation.memorySize = 2048;
+      };
+      printer = { ... }: {
+        services.avahi.enable = true;
+        services.avahi.openFirewall = true;
+        services.avahi.settings.publish = { disable-publishing = false; publish-addresses = true; };
+        services.avahi.extraServiceFiles.hp = advertise "HP DeskJet 2700 series LAB" "HP DeskJet 2700 series";
+        services.snmpd = {
+          enable = true;
+          openFirewall = true;
+          configText = ''
+            rocommunity public
+            rocommunity public.1
+            pass ${oid} ${snmpFixture}
+          '';
+        };
+      };
+      impostor = { ... }: {
+        services.avahi.enable = true;
+        services.avahi.openFirewall = true;
+        services.avahi.settings.publish = { disable-publishing = false; publish-addresses = true; };
+        services.avahi.extraServiceFiles.spoof = advertise "HP spoof LAB" "HP spoof LAB";
+      };
+    };
+    testScript = ''
+      start_all()
+      client.wait_for_unit("avahi-daemon.service")
+      client.succeed("systemctl start cups.service")
+      client.wait_for_unit("cups.service")
+      printer.wait_for_unit("snmpd.service")
+      printer.wait_for_unit("avahi-daemon.service")
+      impostor.wait_for_unit("avahi-daemon.service")
+      ip = printer.succeed("ip -4 -o addr show dev eth1 | awk '{print $4}' | cut -d/ -f1").strip()
+      bad = impostor.succeed("ip -4 -o addr show dev eth1 | awk '{print $4}' | cut -d/ -f1").strip()
+      assert ip and bad and ip != bad
+      client.wait_until_succeeds("avahi-browse -kprt _ipp._tcp | grep -F 'HP DeskJet 2700 series LAB'")
+      client.wait_until_succeeds("avahi-browse -kprt _ipp._tcp | grep -F 'HP spoof LAB'")
+      client.succeed("avahi-browse -kprt _printer._tcp | tee /tmp/legacy; ! grep -F 'HP DeskJet 2700' /tmp/legacy")
+      client.succeed(f"snmpget -v1 -c public {ip} ${oid} | grep -F 'HP DeskJet 2700 series'")
+      manual = client.succeed(f"hp-makeuri {ip}")
+      assert f"?ip={ip}" in manual, manual
+      result = client.succeed("hp-probe -bnet -mmdns -o2")
+      print(result)
+      assert "hp:/net/" in result and f"?ip={ip}" in result, result
+      assert f"?ip={bad}" not in result, result
+      client.succeed("ss -ltn | grep -E '127.0.0.1:631|\\[::1\\]:631'")
+      client.succeed("! ss -ltn | grep -E '0.0.0.0:631|\\*:631'")
+      client.succeed("lpstat -v | tee /tmp/queues; test ! -s /tmp/queues || ! grep -F 'hp:/net/' /tmp/queues")
+      print("HP_IPP_ONLY_NATIVE_PROBE_PASS")
+    '';
+  };
+}

@@ -1,0 +1,104 @@
+--- a/base/avahi.py
++++ b/base/avahi.py
+@@ -66,3 +66,54 @@
+     log.debug("Found %d devices" % len(found_devices))
+ 
+     return found_devices
++
++
++# AyusOS: discover modern IPP services only on explicit HPLIP network search.
++# Direct device identity is checked separately by hpmudext.make_net_uri.
++# Fixed service types, bounded subprocesses; never trust advertised names as URIs.
++def ipp_candidates():
++    import ipaddress
++    import json
++    import re
++    import subprocess
++    candidates = {}
++    checked = set()
++    for service in ('_ipp._tcp', '_ipps._tcp'):
++        try:
++            result = subprocess.run(['avahi-browse', '-kprt', service],
++                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
++                                    timeout=6, check=True)
++        except (OSError, subprocess.SubprocessError):
++            continue
++        for line in result.stdout[:262144].decode('utf-8', 'replace').splitlines():
++            fields = line.split(';', 9)
++            if len(fields) != 10 or fields[0] != '=' or fields[2] != 'IPv4' or fields[4] != service or fields[5] != 'local':
++                continue
++            interface, address, txt = fields[1], fields[7], fields[9]
++            # TXT is an untrusted hint only. Native HP protocol must check identity.
++            if not re.search(r'(?:^|[\s"])(?:ty|product|usb_MFG)=(?:\()?HP(?:[\s"_-]|$)|(?:^|[\s"])(?:ty|product|usb_MFG)=(?:\()?Hewlett[ -]Packard(?:[\s"_-]|$)', txt, re.I):
++                continue
++            try:
++                ip = ipaddress.IPv4Address(address)
++                if ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip.is_reserved or int(ip) == 0xffffffff:
++                    continue
++                if (interface, str(ip)) in checked or str(ip) in candidates or socket.if_nametoindex(interface) <= 0:
++                    continue
++                if len(checked) >= 24:
++                    return tuple(candidates)
++                checked.add((interface, str(ip)))
++                route = subprocess.run(['ip', '-j', '-4', 'route', 'get', str(ip)],
++                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
++                                       timeout=2, check=True)
++                routes = json.loads(route.stdout)
++                if len(routes) != 1:
++                    continue
++                row = routes[0]
++                if row.get('dev') != interface or row.get('type', 'unicast') != 'unicast' or any(k in row for k in ('gateway', 'via', 'nhid')):
++                    continue
++            except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
++                continue
++            candidates[str(ip)] = None
++            if len(candidates) >= 8:
++                return tuple(candidates)
++    return tuple(candidates)
+--- a/base/device.py
++++ b/base/device.py
+@@ -485,6 +485,7 @@
+             continue
+ 
+         if b == 'net':
++            network_before = set(ret_devices)
+             if net_search == 'slp':
+                 try:
+                     detected_devices = slp.detectNetworkDevices(ttl, timeout)
+@@ -549,6 +550,36 @@
+                             if include:
+                                 ret_devices[device_uri] = (model, model, hn)
+ 
++            # Modern HP printers may advertise IPP but not the older discovery
++            # services. Try the same direct connection used by the existing
++            # manual IP discovery. Never synthesize an hp: URI from untrusted TXT.
++            known_ips = set()
++            for discovered in set(ret_devices) - network_before:
++                try:
++                    known_ips.add(parseDeviceURI(discovered)[6])
++                except Error:
++                    pass
++            for ip in avahi.ipp_candidates():
++                if ip in known_ips:
++                    continue
++                update_spinner()
++                result_code, uri = hpmudext.make_net_uri(ip, 1)
++                if result_code != hpmudext.HPMUD_R_OK or not uri:
++                    continue
++                uri = to_string_utf8(uri)
++                try:
++                    backend, is_hp, bus_type, model, _, _, host, _, _ = parseDeviceURI(uri)
++                    if backend != 'hp' or not is_hp or bus_type != 'net' or host != ip:
++                        continue
++                    mq = queryModelByModel(model)
++                    if not mq or int(mq.get('support-type', SUPPORT_TYPE_NONE)) == SUPPORT_TYPE_NONE:
++                        continue
++                    if filter not in (None, 'print', 'print-type') and not __checkFilter(filter, mq):
++                        continue
++                except (Error, KeyError, ValueError, TypeError):
++                    continue
++                ret_devices[uri] = (model, model, ip)
++
+         elif b in ('usb', 'par'):
+             if b == 'par':
+                 bn = hpmudext.HPMUD_BUS_PARALLEL
